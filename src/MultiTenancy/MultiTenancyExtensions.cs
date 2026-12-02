@@ -24,7 +24,7 @@ public static class MultiTenancyExtensions
         var options = services.AddOptions<MultiTenancyOptions>().Bind(configuration.GetSection("MultiTenancy"));
         if (configure is not null) options.Configure(configure);
         options
-            .Validate(o => o.RefreshIntervalSeconds is >= 1 and <= 300, "RefreshIntervalSeconds must be between 1 and 300.")
+            .Validate(o => o.RefreshIntervalSeconds is >= 1 and <= 86_400, "RefreshIntervalSeconds must be between 1 and 86400 (one day).")
             .ValidateOnStart();
 
         services.AddHttpContextAccessor();
@@ -56,7 +56,9 @@ public static class MultiTenancyExtensions
         });
         services.AddSingleton<CachedTenantCatalog>();
         services.AddSingleton<ITenantCatalog>(sp => sp.GetRequiredService<CachedTenantCatalog>());
-        services.AddHostedService<CatalogRefreshService>();
+        services.AddSingleton<CatalogRefreshService>();
+        services.AddSingleton<ICatalogSync>(sp => sp.GetRequiredService<CatalogRefreshService>());
+        services.AddHostedService(sp => sp.GetRequiredService<CatalogRefreshService>());
         services.AddHealthChecks().AddCheck<CatalogHealthCheck>("tenant-catalog");
 
         services.AddSingleton<IConnectionStringProvider, ConnectionStringProvider>();
@@ -112,6 +114,25 @@ public static class MultiTenancyExtensions
 
         return group;
     }
+
+    /// <summary>
+    /// POST {pattern}: syncs the tenant catalog now instead of waiting for the next scheduled refresh.
+    /// Meant for deployments with a long interval (for example, daily in tier 3): call it after an
+    /// urgent change in the central catalog, such as a kill switch or a suspension.
+    /// <c>?force=true</c> reloads even when the version did not change.
+    /// Requires authentication; restrict it to operators with <c>.RequireAuthorization("policy")</c>.
+    /// </summary>
+    public static RouteHandlerBuilder MapCatalogSync(this IEndpointRouteBuilder app, string pattern = "/catalog/sync") =>
+        app.MapPost(pattern, async (ICatalogSync sync, bool? force, CancellationToken ct) =>
+        {
+            var result = await sync.SyncAsync(force ?? false, ct);
+            return result.Error is null
+                ? Results.Ok(result)
+                : Results.Problem(
+                    $"The catalog source did not answer: {result.Error}. Still on version {result.Version}.",
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+        })
+        .RequireAuthorization();
 
     private static string? CellOf(HttpContext http, string claim) => http.User.FindFirst(claim)?.Value;
 

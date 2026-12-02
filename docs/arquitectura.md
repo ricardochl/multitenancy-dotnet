@@ -35,7 +35,8 @@ flowchart LR
 | `TenantMiddleware` | Después de `UseAuthentication`. Lee el claim del token, busca la organización en el catálogo y llena el contexto. Responde 403 si no existe o está suspendida, y 423 si está migrando y el request escribe. |
 | `ITenantCatalog` | Única puerta al catálogo. Organizaciones, bases y reglas de flags, en memoria. |
 | `ICatalogSource` | De dónde sale el catálogo: la base de catálogo (`DatabaseCatalogSource`, niveles 1 y 2), el endpoint central con copia local (`CentralApiCatalogSource`, nivel 3) o la configuración (`ConfigurationCatalogSource`, nivel 4). |
-| `CatalogRefreshService` | Carga el catálogo al arrancar y cada N segundos revisa la versión. Si cambió, recarga. Si la fuente no responde, sigue con la última foto buena. |
+| `CatalogRefreshService` | Carga el catálogo al arrancar y cada `RefreshIntervalSeconds` (de 1 segundo a 1 día) revisa la versión. Si cambió, recarga. Si la fuente no responde, sigue con la última foto buena. |
+| `ICatalogSync` y `MapCatalogSync()` | Sincroniza el catálogo en el momento, sin esperar al siguiente refresco: `POST /catalog/sync`. |
 | `IConnectionStringProvider` | Convierte (base, escritura o lectura) en una cadena de conexión. El catálogo guarda el **nombre** de la cadena; la cadena con contraseña vive en la configuración o en el gestor de secretos. |
 | `TenantConnectionInterceptor` | Interceptor de EF Core. Antes de abrir, apunta la conexión a la base de la organización. Después de abrir, fija `app.tenant_id` para RLS. |
 | `ITenantConnections` | Lo mismo para código sin EF Core (Dapper, Npgsql): entrega la conexión abierta y lista. |

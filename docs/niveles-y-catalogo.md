@@ -127,6 +127,7 @@ insert into catalog.tenants (tenant_id, name, tier, database_id, plan) values
   "MultiTenancy": {
     "CatalogSource": "CentralApi",
     "CellId": "bodega",
+    "RefreshIntervalSeconds": 86400,
     "CentralApi": {
       "Url": "https://api.central.example/catalog",
       "SnapshotPath": "/var/lib/api/catalog-snapshot.json",
@@ -143,7 +144,7 @@ La credencial del ambiente va aparte, en su gestor de secretos, como `MultiTenan
 
 **Cómo funciona:**
 
-1. Cada 10 s, la API pregunta a `GET /catalog/version` si cambió la versión.
+1. Una vez al día (`RefreshIntervalSeconds: 86400`), y cada vez que alguien llama a `POST /catalog/sync`, la API pregunta a `GET /catalog/version` si cambió la versión.
 2. Si cambió, baja `GET /catalog`: solo las bases de `bodega`, sus organizaciones, las definiciones de flags y las excepciones de sus organizaciones. Nunca ve a otros clientes.
 3. Lo pone en memoria y lo escribe en `SnapshotPath`: primero en un archivo temporal y después lo mueve, para que un corte nunca deje una copia a medias.
 4. Solo tiene la cadena de **su** base. No puede conectarse a ninguna otra.
@@ -157,7 +158,27 @@ La credencial del ambiente va aparte, en su gestor de secretos, como `MultiTenan
 
 **Health check:** `app.MapHealthChecks("/health")` responde *Unhealthy* mientras no haya catálogo cargado. Úsalo como chequeo del balanceador para que una instancia nueva no reciba tráfico antes de conocer a sus organizaciones.
 
-**Administración:** suspender una de sus organizaciones o encender un flag se hace en el catálogo central, igual que para el nivel 1. Llega al ambiente en 10 s o menos.
+**Administración:** suspender una de sus organizaciones o encender un flag se hace en el catálogo central, igual que para el nivel 1. Llega al ambiente en la siguiente sincronización: la diaria, o antes si se llama a `/catalog/sync`.
+
+### Sincronizar cuando queramos
+
+Como una infraestructura dedicada cambia poco, se sincroniza una vez al día. Para lo urgente (apagar un flag que está fallando, suspender una organización) se fuerza la sincronización:
+
+```bash
+curl -X POST https://api.bodega.example/catalog/sync -H "Authorization: Bearer $TOKEN_OPERADOR"
+```
+
+```json
+{ "previousVersion": 41, "version": 42, "reloaded": true, "error": null }
+```
+
+- Si la versión no cambió, no recarga nada (`reloaded: false`).
+- `?force=true` recarga aunque la versión sea la misma, por ejemplo para reescribir una copia local dañada.
+- Si la central no responde, devuelve **503** y el ambiente sigue con la versión que tenía.
+- Si el ambiente tiene varias instancias, hay que llamar a cada una, o llamar una vez por instancia desde el pipeline. Cada instancia tiene su propio catálogo en memoria.
+- En la API se habilita con `app.MapCatalogSync()`. En producción se restringe a operadores con una política: `app.MapCatalogSync().RequireAuthorization("operators")`.
+
+El intervalo se puede poner entre 1 segundo y 1 día. Si en algún momento quieren que los cambios lleguen solos más rápido, basta con bajarlo (por ejemplo, a 300 segundos).
 
 ## Nivel 4 · Operado por el cliente
 
@@ -212,8 +233,8 @@ Hace falta solo si el cliente usa nuestra app con nuestro login, para que el cor
 | Tarea | Niveles 1 y 2 | Nivel 3 | Nivel 4 |
 | --- | --- | --- | --- |
 | Dar de alta una organización | Catálogo central | Catálogo central | Configuración del cliente (más el directorio central, si aplica) |
-| Suspender una organización | Catálogo central | Catálogo central | Configuración del cliente |
-| Encender o apagar un flag | Catálogo central | Catálogo central | Configuración del cliente |
+| Suspender una organización | Catálogo central | Catálogo central (+ `/catalog/sync` si es urgente) | Configuración del cliente |
+| Encender o apagar un flag | Catálogo central | Catálogo central (+ `/catalog/sync` si es urgente) | Configuración del cliente |
 | Credenciales de la base | Nuestro gestor de secretos | Gestor de secretos de esa cuenta | Infraestructura del cliente |
 | Desplegar una versión | Nuestro pipeline | Nuestro pipeline | El cliente |
 | Migrar la base | Nuestro pipeline | Nuestro pipeline | El cliente, con el migrador |

@@ -11,7 +11,10 @@ public sealed class MultiTenancyOptions
     /// <summary>Name of the catalog database connection string (ConnectionStrings:&lt;name&gt;).</summary>
     public string CatalogConnectionName { get; set; } = "Catalog";
 
-    /// <summary>How often the catalog version is checked. It is how long a change takes to arrive.</summary>
+    /// <summary>
+    /// How often the catalog version is checked, from 1 second to 1 day. It is how long a change takes
+    /// to arrive; for anything urgent in between, call the sync endpoint (MapCatalogSync).
+    /// </summary>
     public int RefreshIntervalSeconds { get; set; } = 10;
 
     /// <summary>

@@ -42,7 +42,13 @@ cd samples/Api
 MultiTenancy__CentralApi__AccessToken=$TOKEN dotnet run --launch-profile tier3
 ```
 
-Guarda su copia local en `samples/Api/data/catalog-snapshot.json`. Para probar que sobrevive a una caída de la central: detén la API de :5080, reinicia la de :5081 y entra como Bodega Centro.
+Sincroniza una vez al día y guarda su copia local en `samples/Api/data/catalog-snapshot.json`. Para que un cambio del catálogo central llegue antes, fuerza la sincronización con cualquier token válido del ejemplo:
+
+```bash
+USER_TOKEN=$(curl -s "http://localhost:5080/dev/token?tenant=6001" | sed 's/.*"token":"\([^"]*\)".*/\1/')
+curl -X POST http://localhost:5081/catalog/sync -H "Authorization: Bearer $USER_TOKEN"
+```
+ Para probar que sobrevive a una caída de la central: detén la API de :5080, reinicia la de :5081 y entra como Bodega Centro.
 
 ## 3. Frontend
 

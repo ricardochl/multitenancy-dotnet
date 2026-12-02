@@ -34,6 +34,12 @@ En la API central, además, el endpoint que leen los ambientes de nivel 3:
 app.MapCatalogEndpoint().RequireAuthorization("deployments");   // GET /catalog, /catalog/version
 ```
 
+Y, para sincronizar el catálogo sin esperar al siguiente refresco (útil con intervalos largos, como el diario del nivel 3):
+
+```csharp
+app.MapCatalogSync().RequireAuthorization("operators");          // POST /catalog/sync[?force=true]
+```
+
 ## 3. Configurar
 
 ```json

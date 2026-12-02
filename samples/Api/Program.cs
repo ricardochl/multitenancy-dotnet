@@ -43,6 +43,9 @@ app.MapHealthChecks("/health"); // unhealthy until the tenant catalog is loaded
 // Central side of tier 3: dedicated deployments download the catalog of their cell from here.
 app.MapCatalogEndpoint();   // GET /catalog and /catalog/version, filtered by the cell_id claim
 
+// Sync this deployment's catalog now. In production, restrict it to operators with a policy.
+app.MapCatalogSync();       // POST /catalog/sync[?force=true]
+
 var api = app.MapGroup("").RequireAuthorization();
 
 // EF Core: the interceptor points to the tenant's database and sets app.tenant_id; RLS filters.
