@@ -22,7 +22,7 @@ Todo sin consultar una base por request: el catálogo vive en memoria y se refre
 | 3 · Infraestructura dedicada | API y bases propias | Nosotros |
 | 4 · Operado por el cliente | Igual que el 3, en la infraestructura del cliente | El cliente |
 
-Ver [docs/niveles.md](docs/niveles.md).
+Ver [docs/niveles.md](docs/niveles.md) y [docs/niveles-y-catalogo.md](docs/niveles-y-catalogo.md).
 
 ## Uso rápido
 
@@ -56,6 +56,7 @@ docs/                     documentación
 
 - [Arquitectura](docs/arquitectura.md)
 - [Niveles de aislamiento](docs/niveles.md)
+- [Cómo usa cada nivel la librería y el catálogo central](docs/niveles-y-catalogo.md)
 - [Uso en una API](docs/uso-en-una-api.md)
 - [Feature flags](docs/feature-flags.md)
 - [Base de datos](docs/base-de-datos.md)

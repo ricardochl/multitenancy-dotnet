@@ -36,9 +36,7 @@ Un cliente grande, por ejemplo un grupo con varios negocios y muchas sucursales,
 
 Por dentro funciona como un nivel 1 propio del cliente: cada negocio del grupo es una organización y RLS los separa.
 
-Para el catálogo hay dos opciones; las dos usan `ITenantCatalog`, así que el código no cambia:
-- **Base de catálogo propia** en su infraestructura, sincronizada desde la central.
-- **Configuración**, igual que el nivel 4, si no se quiere depender de la central.
+La fuente de verdad del catálogo es la **central**: ahí se suspende una organización o se enciende un flag. La API del ambiente lee de la central solo lo de su celda y guarda una copia local para seguir funcionando si la central no responde. Ver [niveles-y-catalogo.md](niveles-y-catalogo.md).
 
 ## Nivel 4 · Operado por el cliente
 
@@ -89,6 +87,48 @@ Es el mismo nivel 3, pero **la infraestructura la opera el cliente**: sus servid
 - **Ventana de soporte.** Conviene acordar cuántas versiones hacia atrás se soportan.
 - **Sin dependencias de la central.** En nivel 4 nada debe llamar a servicios centrales para funcionar: catálogo y flags salen de su configuración.
 - **Paquete de entrega.** Imagen de la API, scripts de base en orden, plantilla de configuración y guía de instalación.
+
+### Cómo se distribuye
+
+No hay un build aparte. El cliente de nivel 4 recibe **la misma imagen** que corre en la infraestructura compartida y en los ambientes de nivel 3. Lo que cambia es quién la despliega y con qué configuración.
+
+**Qué se entrega en cada versión**
+
+| Pieza | Qué es | Cómo la recibe |
+| --- | --- | --- |
+| Imagen de la API | La misma imagen Docker, con etiqueta de versión (`api:2.14.0`) | Registro privado con acceso de solo lectura para el cliente (ECR compartido entre cuentas, GitHub Container Registry u otro) |
+| Migrador de base | Los scripts de `db/business/` en orden, más una herramienta que los aplica (`db-migrator:2.14.0`) | El mismo registro |
+| Plantilla de configuración | Sección `MultiTenancy` con su catálogo, y los nombres de los secretos que debe crear | En el paquete de la versión |
+| Notas de la versión | Cambios, migraciones que trae, flags nuevos y desde qué versión se puede actualizar | En el paquete de la versión |
+
+**Frontend**
+
+- **App móvil y POS de escritorio:** el mismo instalador. Con el descubrimiento por correo en el login, la app sabe a qué API ir.
+- **Backoffice web:** el mismo build estático. La URL de la API se lee en tiempo de ejecución (un `config.json` o el descubrimiento por correo), nunca queda fija en el build. Así el cliente lo sirve desde su infraestructura sin recompilar.
+
+**Cómo actualiza el cliente**
+
+1. Publicamos la versión en el registro, con sus notas.
+2. El cliente corre el migrador contra su base.
+3. El cliente despliega la nueva imagen.
+4. Si la versión trae flags nuevos, los agrega a su configuración. Si no lo hace, quedan apagados: un flag desconocido es `false`.
+
+**Comparado con el nivel 3**
+
+| | Nivel 3 | Nivel 4 |
+| --- | --- | --- |
+| Imagen | La misma | La misma |
+| Quién despliega | Nuestro pipeline, junto con todos | El cliente, cuando decide |
+| Migraciones | Nuestro pipeline | El cliente, con el migrador |
+| Catálogo y flags | Central, con copia local | Su configuración |
+| Versión | Siempre la última | Puede ir atrasada |
+
+**Lo que hay que acordar con cada cliente de nivel 4**
+
+- **Ventana de soporte:** cuántas versiones hacia atrás se soportan (por ejemplo, las últimas 3).
+- **Acceso al registro:** una credencial o rol de solo lectura por cliente, que se revoca si termina el contrato.
+- **Firma de las imágenes**, para que el cliente verifique que vienen de nosotros.
+- **Qué información comparte** para soporte: logs, versión que corre, métricas.
 
 ## Mover una organización de nivel
 
