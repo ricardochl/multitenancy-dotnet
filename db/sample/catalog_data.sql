@@ -10,6 +10,9 @@ insert into catalog.databases values
     ('dedicated_7001','central', 'Dedicated database of Restaurant Group', 'BusinessDedicated7001', null),
     ('bodega_main',   'bodega',  'Main database of the warehouse chain',   'BusinessTier3',         null);
 
+-- IDs 6000-6999 belong to the warehouse chain's cell: nobody else can create a tenant in that range.
+select catalog.reserve_tenant_ids('bodega', 6000, 6999, 'Warehouse chain');
+
 insert into catalog.tenants (tenant_id, name, tier, status, database_id, plan) values
     (5617, 'Fogon Grill',        1, 'active',    'shared',         'pro'),
     (4100, 'Corner Store',       1, 'active',    'shared',         'basic'),
