@@ -25,6 +25,13 @@ app.UseAuthentication();
 app.UseMultiTenancy();      // siempre después de UseAuthentication
 app.UseAuthorization();
 app.MapTenantContext();     // GET /me/context
+app.MapHealthChecks("/health"); // incluye "tenant-catalog": Unhealthy hasta cargar el catálogo
+```
+
+En la API central, además, el endpoint que leen los ambientes de nivel 3:
+
+```csharp
+app.MapCatalogEndpoint().RequireAuthorization("deployments");   // GET /catalog, /catalog/version
 ```
 
 ## 3. Configurar
@@ -34,6 +41,7 @@ app.MapTenantContext();     // GET /me/context
   "MultiTenancy": {
     "CatalogSource": "Database",
     "CatalogConnectionName": "Catalog",
+    "CellId": "central",
     "RefreshIntervalSeconds": 10,
     "ApplyPostgresSession": true,
     "Claims": { "TenantId": "tenant_id", "UserId": "sub", "BranchId": "branch_id" }
@@ -48,6 +56,8 @@ app.MapTenantContext();     // GET /me/context
 - `Catalog` es la base de catálogo, con el rol de solo lectura `catalog_reader`.
 - Hay una cadena por cada nombre que aparece en `catalog.databases` (`write_connection_name` y `read_connection_name`). En producción van en el gestor de secretos, no en `appsettings.json`.
 - Si el token de tu sistema usa otros nombres de claim (por ejemplo `CodOrganizacion`), se cambian en `Claims`.
+- `CellId` es la celda que atiende este despliegue. Las organizaciones de otra celda reciben 421 con su `apiUrl`.
+- Para los niveles 3 y 4, ver la configuración de cada uno en [niveles-y-catalogo.md](niveles-y-catalogo.md).
 
 ## 4. Usar
 

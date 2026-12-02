@@ -22,7 +22,7 @@ El catálogo central **nunca** se conecta a la base de un cliente dedicado. Solo
 | --- | --- | --- | --- | --- | --- |
 | 1 · Compartido | Infraestructura compartida | `Database` | Central | La compartida | Organización completa |
 | 2 · Base dedicada | Infraestructura compartida | `Database` | Central | Su base dedicada | Organización completa |
-| 3 · Infraestructura dedicada | Su infraestructura, operada por nosotros | `CentralApi` *(pendiente)* | Central, con copia local | Solo las de su ambiente | Organización completa, con su celda |
+| 3 · Infraestructura dedicada | Su infraestructura, operada por nosotros | `CentralApi` | Central, con copia local | Solo las de su ambiente | Organización completa, con su celda |
 | 4 · Operado por el cliente | Infraestructura del cliente | `Configuration` | Configuración del cliente | Solo las de su ambiente | Solo como directorio (opcional) |
 
 ```mermaid
@@ -57,7 +57,7 @@ flowchart TB
 
 ```json
 {
-  "MultiTenancy": { "CatalogSource": "Database", "CatalogConnectionName": "Catalog" },
+  "MultiTenancy": { "CatalogSource": "Database", "CatalogConnectionName": "Catalog", "CellId": "central" },
   "ConnectionStrings": {
     "Catalog": "Host=catalogo...;Database=catalog;Username=catalog_reader;Password=...",
     "BusinessShared": "Host=...;Database=business_shared;Username=app_business;Password=..."
@@ -75,6 +75,16 @@ values (5617, 'Fogon Grill', 1, 'shared', 'pro');
 **Qué pasa en un request:** la API compartida lee el catálogo central (en memoria, refrescado cada 10 s), ve que 5617 vive en `shared` y se conecta a la base compartida con `app.tenant_id = 5617`. RLS filtra.
 
 **Si el catálogo central se cae:** la API sigue con la última foto en memoria. Solo no se pueden aplicar cambios.
+
+**`CellId = "central"`:** la API compartida solo atiende organizaciones cuya base está en la celda `central`. Si llega un token de una organización de nivel 3, responde **421** con la `apiUrl` de su ambiente, y la app cambia a esa API.
+
+**El endpoint para los ambientes de nivel 3** también vive aquí:
+
+```csharp
+app.MapCatalogEndpoint();   // GET /catalog y /catalog/version
+```
+
+Sirve el catálogo de **una** celda: la que trae el claim `cell_id` del token del ambiente, nunca un parámetro de la URL. Sale de la memoria de la API, sin consultar la base.
 
 ## Nivel 2 · Base dedicada
 
@@ -116,10 +126,11 @@ insert into catalog.tenants (tenant_id, name, tier, database_id, plan) values
 {
   "MultiTenancy": {
     "CatalogSource": "CentralApi",
+    "CellId": "bodega",
     "CentralApi": {
-      "Url": "https://catalogo.central.example/catalog",
-      "CellId": "bodega",
-      "SnapshotPath": "/var/lib/api/catalog-snapshot.json"
+      "Url": "https://api.central.example/catalog",
+      "SnapshotPath": "/var/lib/api/catalog-snapshot.json",
+      "TimeoutSeconds": 5
     }
   },
   "ConnectionStrings": {
@@ -128,21 +139,25 @@ insert into catalog.tenants (tenant_id, name, tier, database_id, plan) values
 }
 ```
 
+La credencial del ambiente va aparte, en su gestor de secretos, como `MultiTenancy__CentralApi__AccessToken`. Es un token con el claim `cell_id = bodega`, firmado por la central.
+
 **Cómo funciona:**
 
-1. Cada 10 s, la API pregunta al endpoint central si cambió la versión de **su celda**.
-2. Si cambió, baja solo las organizaciones, bases y flags de `bodega`. Nunca ve a otros clientes.
-3. Lo guarda en memoria y en el archivo de la copia local.
+1. Cada 10 s, la API pregunta a `GET /catalog/version` si cambió la versión.
+2. Si cambió, baja `GET /catalog`: solo las bases de `bodega`, sus organizaciones, las definiciones de flags y las excepciones de sus organizaciones. Nunca ve a otros clientes.
+3. Lo pone en memoria y lo escribe en `SnapshotPath`: primero en un archivo temporal y después lo mueve, para que un corte nunca deje una copia a medias.
 4. Solo tiene la cadena de **su** base. No puede conectarse a ninguna otra.
 
 **Si el catálogo central se cae:**
 - mientras corre, sigue con la foto en memoria;
-- si reinicia, carga la copia local del archivo;
+- si reinicia, carga la copia local del archivo y arranca normal;
 - solo no se pueden aplicar cambios hasta que la central vuelva.
 
-**Administración:** suspender una de sus organizaciones o encender un flag se hace en el catálogo central, igual que para el nivel 1. Llega al ambiente en 10 s o menos.
+`SnapshotPath` debe estar en un volumen que sobreviva a los reinicios del contenedor (por ejemplo, EFS). Si se deja vacío, no hay copia y el ambiente no puede arrancar mientras la central esté caída.
 
-> **Pendiente en la librería:** la fuente `CentralApi` (con copia local) y el endpoint central filtrado por celda todavía no están implementados. Mientras tanto, un ambiente de nivel 3 puede usar `Configuration`, como el nivel 4, o una base de catálogo propia con `Database`.
+**Health check:** `app.MapHealthChecks("/health")` responde *Unhealthy* mientras no haya catálogo cargado. Úsalo como chequeo del balanceador para que una instancia nueva no reciba tráfico antes de conocer a sus organizaciones.
+
+**Administración:** suspender una de sus organizaciones o encender un flag se hace en el catálogo central, igual que para el nivel 1. Llega al ambiente en 10 s o menos.
 
 ## Nivel 4 · Operado por el cliente
 

@@ -38,6 +38,10 @@ app.UseMultiTenancy();      // after UseAuthentication
 app.UseAuthorization();
 
 app.MapTenantContext();     // GET /me/context for the frontend
+app.MapHealthChecks("/health"); // unhealthy until the tenant catalog is loaded
+
+// Central side of tier 3: dedicated deployments download the catalog of their cell from here.
+app.MapCatalogEndpoint();   // GET /catalog and /catalog/version, filtered by the cell_id claim
 
 var api = app.MapGroup("").RequireAuthorization();
 
@@ -87,8 +91,8 @@ api.MapPost("/reports", (TenantContext t, ITenantScopeFactory scopes, ILogger<Pr
     return Results.Accepted();
 });
 
-// Sample only: issues a token like the real login would.
-if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("CustomerHosted"))
+// Sample only: issues tokens like the real login and a deployment credential would.
+if (!app.Environment.IsProduction())
 {
     app.MapGet("/dev/token", (long tenant) =>
     {
@@ -96,6 +100,18 @@ if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("CustomerHo
         {
             Subject = new ClaimsIdentity([new Claim("tenant_id", tenant.ToString()), new Claim("sub", "demo-user")]),
             Expires = DateTime.UtcNow.AddHours(8),
+            SigningCredentials = new SigningCredentials(signingKey, SecurityAlgorithms.HmacSha256),
+        });
+        return new { token };
+    });
+
+    // Credential of a dedicated deployment to read the central catalog of its cell.
+    app.MapGet("/dev/catalog-token", (string cell) =>
+    {
+        var token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Subject = new ClaimsIdentity([new Claim("cell_id", cell), new Claim("sub", $"deployment-{cell}")]),
+            Expires = DateTime.UtcNow.AddDays(30),
             SigningCredentials = new SigningCredentials(signingKey, SecurityAlgorithms.HmacSha256),
         });
         return new { token };

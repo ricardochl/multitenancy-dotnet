@@ -40,6 +40,18 @@ internal sealed class TenantMiddleware(
             return;
         }
 
+        // A tenant of another deployment (for example, a dedicated one): tell the client where to go.
+        var cell = options.Value.CellId;
+        if (!string.IsNullOrEmpty(cell) && catalog.GetDatabase(info.DatabaseId) is { } database && database.CellId != cell)
+        {
+            await Results.Problem(
+                "This tenant is served by another deployment.",
+                statusCode: StatusCodes.Status421MisdirectedRequest,
+                extensions: new Dictionary<string, object?> { ["apiUrl"] = database.ApiUrl })
+                .ExecuteAsync(http);
+            return;
+        }
+
         if (info.Status == TenantStatus.Suspended)
         {
             await Reject(http, StatusCodes.Status403Forbidden, "Tenant suspended.");

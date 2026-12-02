@@ -6,7 +6,7 @@ Hay cuatro niveles. En todos corre **el mismo código, el mismo paquete y el mis
 | --- | --- | --- | --- | --- |
 | 1 | `Shared` | Todo compartido. RLS separa los datos de cada organización. | Nosotros | Base de catálogo |
 | 2 | `DedicatedDatabase` | Infraestructura compartida, base de negocio propia. | Nosotros | Base de catálogo |
-| 3 | `DedicatedInfrastructure` | API, workers y bases propias en una infraestructura aparte. | Nosotros | Base de catálogo (central o propia) |
+| 3 | `DedicatedInfrastructure` | API, workers y bases propias en una infraestructura aparte. | Nosotros | Catálogo central por endpoint, con copia local |
 | 4 | `CustomerHosted` | Igual que el nivel 3, pero en la infraestructura del cliente. | **El cliente** | Configuración |
 
 ## Nivel 1 · Compartido

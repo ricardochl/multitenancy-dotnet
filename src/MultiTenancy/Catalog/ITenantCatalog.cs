@@ -46,5 +46,8 @@ public sealed class CachedTenantCatalog : ITenantCatalog
     public FeatureFlagRules Flags => _snapshot.Flags;
     public long Version => _snapshot.Version;
 
+    /// <summary>The whole snapshot currently in memory.</summary>
+    public CatalogSnapshot Snapshot => _snapshot;
+
     internal void Replace(CatalogSnapshot snapshot) => _snapshot = snapshot;
 }

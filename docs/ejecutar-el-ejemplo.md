@@ -12,22 +12,37 @@
 docker compose up -d
 ```
 
-Crea cuatro bases y aplica los scripts de `db/`:
+Crea cinco bases y aplica los scripts de `db/`:
 
 | Base | Para qué |
 | --- | --- |
 | `catalog` | Organizaciones, bases y flags |
 | `business_shared` | Base compartida (nivel 1) |
 | `business_dedicated_7001` | Base dedicada de Restaurant Group (nivel 2) |
+| `business_tier3` | Base del despliegue dedicado de la cadena de bodegas (nivel 3) |
 | `business_customer_hosted` | Base del despliegue operado por el cliente (nivel 4) |
 
 ## 2. API
 
 ```bash
 cd samples/Api
-dotnet run                                   # niveles 1 y 2, catálogo en base de datos
-dotnet run --launch-profile customer-hosted  # nivel 4, catálogo en configuración
+dotnet run                                   # API central en :5080 (niveles 1 y 2, catálogo en base de datos)
+dotnet run --launch-profile customer-hosted  # o bien: nivel 4 en :5080, catálogo en configuración
 ```
+
+### Nivel 3 (opcional)
+
+Con la API central corriendo en :5080, levanta un segundo despliegue en :5081 que lee el catálogo central de su celda:
+
+```bash
+# Credencial del despliegue (en producción va en el gestor de secretos)
+TOKEN=$(curl -s "http://localhost:5080/dev/catalog-token?cell=bodega" | sed 's/.*"token":"\([^"]*\)".*/\1/')
+
+cd samples/Api
+MultiTenancy__CentralApi__AccessToken=$TOKEN dotnet run --launch-profile tier3
+```
+
+Guarda su copia local en `samples/Api/data/catalog-snapshot.json`. Para probar que sobrevive a una caída de la central: detén la API de :5080, reinicia la de :5081 y entra como Bodega Centro.
 
 ## 3. Frontend
 
@@ -49,6 +64,8 @@ Abre http://localhost:4200 y entra con cada organización.
 | 4100 Corner Store | Las suyas, de la base compartida | apagado | apagado | Fuera del 10 % (su cubeta es 38); plan basic |
 | 7001 Restaurant Group | Las suyas, de su base dedicada | apagado | encendido | Excepción en false; plan pro |
 | 9999 Suspended Customer | — | — | — | 403: organización suspendida |
+| 6001 Bodega Centro | Las suyas, de `business_tier3`, vía la API de :5081 | apagado | encendido | La central responde 421 con su `apiUrl` y la app cambia a :5081; fuera del 10 % (cubeta 90); plan pro |
+| 6002 Bodega Norte | Las suyas, vía :5081 | apagado | apagado | Fuera del 10 % (cubeta 71); plan basic |
 
 ### Catálogo en configuración (`--launch-profile customer-hosted`)
 

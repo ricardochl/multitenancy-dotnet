@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { API_URL } from '../core/api';
+import { Api } from '../core/api';
 import { FeatureFlags } from '../core/feature-flags';
 import { IfFlag } from '../core/if-flag';
 
@@ -21,7 +21,7 @@ interface Sale {
     @let c = flags.context();
     @if (c) {
       <h2>{{ c.name }}</h2>
-      <p>Tenant {{ c.tenantId }} · tier {{ c.tier }} · plan {{ c.plan }}</p>
+      <p>Tenant {{ c.tenantId }} · tier {{ c.tier }} · plan {{ c.plan }} · API {{ api.baseUrl() }}</p>
 
       <h3>Sales</h3>
       <p>Only this tenant's rows: the API never filters by hand, row-level security does.</p>
@@ -54,16 +54,17 @@ interface Sale {
 export class CashRegister implements OnInit {
   protected readonly flags = inject(FeatureFlags);
   private readonly http = inject(HttpClient);
+  protected readonly api = inject(Api);
   readonly sales = signal<Sale[]>([]);
   readonly message = signal('');
 
   async ngOnInit(): Promise<void> {
-    this.sales.set(await firstValueFrom(this.http.get<Sale[]>(`${API_URL}/sales`)));
+    this.sales.set(await firstValueFrom(this.http.get<Sale[]>(this.api.url('/sales'))));
   }
 
   async close(): Promise<void> {
     // The backend checks the same flag again; the button is only the visible side.
-    const r = await firstValueFrom(this.http.post<{ message: string }>(`${API_URL}/cash-register/close`, {}));
+    const r = await firstValueFrom(this.http.post<{ message: string }>(this.api.url('/cash-register/close'), {}));
     this.message.set(r.message);
   }
 }

@@ -3,12 +3,23 @@
     "http": {
       "commandName": "Project",
       "applicationUrl": "http://localhost:5080",
-      "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Development" }
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      }
     },
     "customer-hosted": {
       "commandName": "Project",
       "applicationUrl": "http://localhost:5080",
-      "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "CustomerHosted" }
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "CustomerHosted"
+      }
+    },
+    "tier3": {
+      "commandName": "Project",
+      "applicationUrl": "http://localhost:5081",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Tier3"
+      }
     }
   }
 }

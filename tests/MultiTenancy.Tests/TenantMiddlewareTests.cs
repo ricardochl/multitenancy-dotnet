@@ -10,8 +10,15 @@ public class TenantMiddlewareTests
 {
     private sealed class FixedCatalog(params TenantInfo[] tenants) : ITenantCatalog
     {
+        private static readonly DatabaseInfo[] Databases =
+        [
+            new("shared", "central", "BusinessShared", null, "https://api.central.example"),
+            new("dedicated", "central", "BusinessDedicated", null, "https://api.central.example"),
+            new("bodega_main", "bodega", "Business", null, "https://api.bodega.example"),
+        ];
+
         public TenantInfo? GetTenant(long id) => tenants.FirstOrDefault(t => t.TenantId == id);
-        public DatabaseInfo? GetDatabase(string databaseId) => null;
+        public DatabaseInfo? GetDatabase(string databaseId) => Databases.FirstOrDefault(d => d.DatabaseId == databaseId);
         public FeatureFlagRules Flags => FeatureFlagRules.Empty;
         public long Version => 1;
     }
@@ -22,7 +29,12 @@ public class TenantMiddlewareTests
 
     private sealed record Run(HttpContext Http, TenantContext Tenant, Func<Task> Invoke, Func<bool> CalledNext);
 
-    private static Run Arrange(string method, long? tenantId, params TenantInfo[] catalog)
+    private static readonly TenantInfo OtherCell = new(40, "Bodega", TenantTier.DedicatedInfrastructure, TenantStatus.Active, "bodega_main", "pro");
+
+    private static Run Arrange(string method, long? tenantId, params TenantInfo[] catalog) =>
+        Arrange(new MultiTenancyOptions(), method, tenantId, catalog);
+
+    private static Run Arrange(MultiTenancyOptions options, string method, long? tenantId, params TenantInfo[] catalog)
     {
         var http = new DefaultHttpContext
         {
@@ -39,7 +51,7 @@ public class TenantMiddlewareTests
         var calledNext = false;
         var middleware = new TenantMiddleware(
             _ => { calledNext = true; return Task.CompletedTask; },
-            Options.Create(new MultiTenancyOptions()),
+            Options.Create(options),
             NullLogger<TenantMiddleware>.Instance);
 
         var tenant = new TenantContext();
@@ -102,6 +114,27 @@ public class TenantMiddlewareTests
         await run.Invoke();
         Assert.False(run.CalledNext());
         Assert.Equal(StatusCodes.Status423Locked, run.Http.Response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Tenant_of_another_cell_is_421_with_its_api_url()
+    {
+        var run = Arrange(new MultiTenancyOptions { CellId = "central" }, "GET", 40, OtherCell);
+        await run.Invoke();
+        Assert.False(run.CalledNext());
+        Assert.Equal(StatusCodes.Status421MisdirectedRequest, run.Http.Response.StatusCode);
+
+        run.Http.Response.Body.Position = 0;
+        var body = await new StreamReader(run.Http.Response.Body).ReadToEndAsync();
+        Assert.Contains("https://api.bodega.example", body);
+    }
+
+    [Fact]
+    public async Task Without_a_cell_every_tenant_in_the_catalog_is_served()
+    {
+        var run = Arrange("GET", 40, OtherCell);
+        await run.Invoke();
+        Assert.True(run.CalledNext());
     }
 
     [Fact]

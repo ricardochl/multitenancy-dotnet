@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
 
@@ -30,19 +31,33 @@ public static class MultiTenancyExtensions
         services.AddScoped<TenantContext>();
 
         // Catalog: one source for tenants, databases and feature flags.
+        services.AddHttpClient(CentralCatalogHttpClient);
         services.AddSingleton<ICatalogSource>(sp =>
         {
             var o = sp.GetRequiredService<IOptions<MultiTenancyOptions>>().Value;
-            if (o.CatalogSource == CatalogSourceKind.Configuration)
-                return new ConfigurationCatalogSource(configuration);
+            switch (o.CatalogSource)
+            {
+                case CatalogSourceKind.Configuration:
+                    return new ConfigurationCatalogSource(configuration);
 
-            var connectionString = configuration.GetConnectionString(o.CatalogConnectionName)
-                ?? throw new InvalidOperationException($"Missing ConnectionStrings:{o.CatalogConnectionName}.");
-            return new DatabaseCatalogSource(NpgsqlDataSource.Create(connectionString));
+                case CatalogSourceKind.CentralApi:
+                    if (string.IsNullOrWhiteSpace(o.CentralApi.Url))
+                        throw new InvalidOperationException("MultiTenancy:CentralApi:Url is required when CatalogSource is CentralApi.");
+                    var http = sp.GetRequiredService<IHttpClientFactory>().CreateClient(CentralCatalogHttpClient);
+                    http.Timeout = TimeSpan.FromSeconds(o.CentralApi.TimeoutSeconds);
+                    return new CentralApiCatalogSource(http, o.CentralApi,
+                        sp.GetRequiredService<ILogger<CentralApiCatalogSource>>());
+
+                default:
+                    var connectionString = configuration.GetConnectionString(o.CatalogConnectionName)
+                        ?? throw new InvalidOperationException($"Missing ConnectionStrings:{o.CatalogConnectionName}.");
+                    return new DatabaseCatalogSource(NpgsqlDataSource.Create(connectionString));
+            }
         });
         services.AddSingleton<CachedTenantCatalog>();
         services.AddSingleton<ITenantCatalog>(sp => sp.GetRequiredService<CachedTenantCatalog>());
         services.AddHostedService<CatalogRefreshService>();
+        services.AddHealthChecks().AddCheck<CatalogHealthCheck>("tenant-catalog");
 
         services.AddSingleton<IConnectionStringProvider, ConnectionStringProvider>();
         services.AddScoped<TenantConnectionInterceptor>();
@@ -73,6 +88,34 @@ public static class MultiTenancyExtensions
                     flags.EvaluateAll(t)))
                 : Results.Problem("The token has no tenant.", statusCode: StatusCodes.Status403Forbidden))
             .RequireAuthorization();
+
+    /// <summary>
+    /// Central side of tier 3: serves the catalog of ONE cell to its dedicated deployment.
+    /// The cell comes from a claim of the caller's token (never from the URL), so a deployment can
+    /// only read its own tenants. Maps GET {pattern} and GET {pattern}/version.
+    /// Requires authentication; add a policy with <c>.RequireAuthorization("policy")</c> on the result.
+    /// </summary>
+    public static RouteGroupBuilder MapCatalogEndpoint(
+        this IEndpointRouteBuilder app, string pattern = "/catalog", string cellClaim = "cell_id")
+    {
+        var group = app.MapGroup(pattern).RequireAuthorization();
+
+        group.MapGet("/version", (HttpContext http, ITenantCatalog catalog) =>
+            CellOf(http, cellClaim) is null
+                ? Results.Problem("The token has no cell.", statusCode: StatusCodes.Status403Forbidden)
+                : Results.Ok(new CentralApiCatalogSource.VersionResponse(catalog.Version)));
+
+        group.MapGet("", (HttpContext http, CachedTenantCatalog catalog) =>
+            CellOf(http, cellClaim) is { } cell
+                ? Results.Ok(CatalogDocument.ForCell(catalog.Snapshot, cell))
+                : Results.Problem("The token has no cell.", statusCode: StatusCodes.Status403Forbidden));
+
+        return group;
+    }
+
+    private static string? CellOf(HttpContext http, string claim) => http.User.FindFirst(claim)?.Value;
+
+    internal const string CentralCatalogHttpClient = "MultiTenancy.CentralCatalog";
 }
 
 /// <summary>What /me/context returns.</summary>

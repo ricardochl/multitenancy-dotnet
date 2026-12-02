@@ -34,7 +34,7 @@ flowchart LR
 | `TenantContext` | La organización del request: id, nombre, nivel, estado, plan, base, usuario. Uno por request (scoped). Solo lo llena la librería. |
 | `TenantMiddleware` | Después de `UseAuthentication`. Lee el claim del token, busca la organización en el catálogo y llena el contexto. Responde 403 si no existe o está suspendida, y 423 si está migrando y el request escribe. |
 | `ITenantCatalog` | Única puerta al catálogo. Organizaciones, bases y reglas de flags, en memoria. |
-| `ICatalogSource` | De dónde sale el catálogo: la base de catálogo (`DatabaseCatalogSource`) o la configuración (`ConfigurationCatalogSource`, para el nivel 4). |
+| `ICatalogSource` | De dónde sale el catálogo: la base de catálogo (`DatabaseCatalogSource`, niveles 1 y 2), el endpoint central con copia local (`CentralApiCatalogSource`, nivel 3) o la configuración (`ConfigurationCatalogSource`, nivel 4). |
 | `CatalogRefreshService` | Carga el catálogo al arrancar y cada N segundos revisa la versión. Si cambió, recarga. Si la fuente no responde, sigue con la última foto buena. |
 | `IConnectionStringProvider` | Convierte (base, escritura o lectura) en una cadena de conexión. El catálogo guarda el **nombre** de la cadena; la cadena con contraseña vive en la configuración o en el gestor de secretos. |
 | `TenantConnectionInterceptor` | Interceptor de EF Core. Antes de abrir, apunta la conexión a la base de la organización. Después de abrir, fija `app.tenant_id` para RLS. |
@@ -42,6 +42,9 @@ flowchart LR
 | `IFeatureFlags` | Evalúa flags en memoria. Orden: apagado de emergencia → excepción por organización → nivel o plan → porcentaje → valor por defecto. |
 | `ITenantScopeFactory` | Para trabajos en segundo plano: crea un scope nuevo con la organización que el trabajo capturó. |
 | `MapTenantContext()` | Expone `GET /me/context` con organización, nivel, plan, apiUrl y flags evaluados, para el frontend. |
+| `MapCatalogEndpoint()` | En la central: sirve a cada ambiente de nivel 3 el catálogo de su celda, según el claim `cell_id` de su token. |
+| Health check `tenant-catalog` | *Unhealthy* mientras no haya catálogo cargado, para que el balanceador no mande tráfico a una instancia que no conoce a sus organizaciones. |
+| `CellId` | La celda que atiende el despliegue. Una organización de otra celda recibe 421 con la `apiUrl` a la que debe ir. |
 
 ## Flujo de un request
 
@@ -58,6 +61,8 @@ sequenceDiagram
     M->>M: busca la organización en el catálogo (memoria)
     alt no existe o suspendida
         M-->>F: 403
+    else vive en otra celda (CellId)
+        M-->>F: 421 + apiUrl de su despliegue
     else migrando y escritura
         M-->>F: 423
     else activa

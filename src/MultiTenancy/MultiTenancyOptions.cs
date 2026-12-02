@@ -5,7 +5,7 @@ public sealed class MultiTenancyOptions
     /// <summary>PostgreSQL application_name, to know which application ran each query.</summary>
     public string ApplicationName { get; set; } = "multitenancy";
 
-    /// <summary>Where the catalog comes from. Database for tiers 1-3, Configuration for tier 4.</summary>
+    /// <summary>Where the catalog comes from: Database (tiers 1-2), CentralApi (tier 3), Configuration (tier 4).</summary>
     public CatalogSourceKind CatalogSource { get; set; } = CatalogSourceKind.Database;
 
     /// <summary>Name of the catalog database connection string (ConnectionStrings:&lt;name&gt;).</summary>
@@ -21,6 +21,15 @@ public sealed class MultiTenancyOptions
     public bool ApplyPostgresSession { get; set; } = true;
 
     public ClaimNames Claims { get; set; } = new();
+
+    /// <summary>
+    /// The cell this deployment serves (catalog.cells.cell_id). A tenant whose database lives in another
+    /// cell is answered with 421 and the API URL it must use. Empty = serve every tenant in the catalog.
+    /// </summary>
+    public string? CellId { get; set; }
+
+    /// <summary>Used when <see cref="CatalogSource"/> is CentralApi.</summary>
+    public CentralApiOptions CentralApi { get; set; } = new();
 }
 
 /// <summary>Names of the token claims that carry the tenant and the user.</summary>

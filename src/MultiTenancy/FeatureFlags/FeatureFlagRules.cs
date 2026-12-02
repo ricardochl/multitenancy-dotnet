@@ -34,6 +34,12 @@ public sealed class FeatureFlagRules
 
     public IEnumerable<string> Keys => _flags.Keys;
 
+    /// <summary>Flag definitions, to export the rules (for example, to a dedicated deployment).</summary>
+    public IEnumerable<FeatureFlag> Definitions => _flags.Values;
+
+    /// <summary>Per-tenant overrides, to export the rules.</summary>
+    public IReadOnlyDictionary<(string Key, long TenantId), bool> Overrides => _overrides;
+
     /// <summary>
     /// Order: kill switch → tenant override → tier or plan → percentage → default.
     /// An unknown flag is false.

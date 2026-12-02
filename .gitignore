@@ -6,3 +6,4 @@ TestResults/
 node_modules/
 .angular/
 dist/
+samples/Api/data/

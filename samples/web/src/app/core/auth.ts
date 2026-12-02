@@ -1,7 +1,7 @@
 import { HttpClient, HttpInterceptorFn } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { API_URL } from './api';
+import { DEFAULT_API_URL } from './api';
 
 /**
  * User session. The sample asks /dev/token for a token (only available in development);
@@ -17,7 +17,7 @@ export class Auth {
 
   async signInAs(tenantId: number): Promise<void> {
     const r = await firstValueFrom(
-      this.http.get<{ token: string }>(`${API_URL}/dev/token`, { params: { tenant: tenantId } }),
+      this.http.get<{ token: string }>(`${DEFAULT_API_URL}/dev/token`, { params: { tenant: tenantId } }),
     );
     this._token.set(r.token);
   }

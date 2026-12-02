@@ -12,8 +12,10 @@ public interface ICatalogSource
 
 public enum CatalogSourceKind
 {
-    /// <summary>The catalog PostgreSQL database (tiers 1, 2 and 3).</summary>
+    /// <summary>The catalog PostgreSQL database (tiers 1 and 2, in the shared infrastructure).</summary>
     Database,
+    /// <summary>The central catalog endpoint, filtered by cell, with a local copy (tier 3).</summary>
+    CentralApi,
     /// <summary>The application configuration (tier 4, or any deployment without a reachable catalog).</summary>
     Configuration,
 }

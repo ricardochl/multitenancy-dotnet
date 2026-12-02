@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Auth } from '../core/auth';
+import { Api } from '../core/api';
 import { FeatureFlags } from '../core/feature-flags';
 
 /** Stands in for the real sign-in: pick the tenant to sign in as. */
@@ -32,6 +33,7 @@ export class SignIn {
   private readonly auth = inject(Auth);
   private readonly flags = inject(FeatureFlags);
   private readonly router = inject(Router);
+  private readonly api = inject(Api);
 
   readonly busy = signal(false);
   readonly error = signal('');
@@ -41,6 +43,8 @@ export class SignIn {
     { id: 5617, name: 'Fogon Grill (pilot, shared database)' },
     { id: 4100, name: 'Corner Store (shared database)' },
     { id: 7001, name: 'Restaurant Group (dedicated database)' },
+    { id: 6001, name: 'Bodega Centro (tier 3, dedicated deployment on :5081)' },
+    { id: 6002, name: 'Bodega Norte (tier 3, dedicated deployment on :5081)' },
     { id: 9999, name: 'Suspended Customer' },
   ];
   private readonly hosted = [
@@ -53,6 +57,7 @@ export class SignIn {
     this.busy.set(true);
     this.error.set('');
     try {
+      this.api.reset();
       await this.auth.signInAs(tenantId);
       await this.flags.load(); // one call brings every flag
       await this.router.navigateByUrl('/cash-register');
@@ -61,7 +66,7 @@ export class SignIn {
       this.error.set(
         e instanceof HttpErrorResponse && e.status === 403
           ? 'The API rejected the tenant (403): unknown or suspended.'
-          : 'Could not reach the API. Is it running on port 5080?',
+          : `Could not reach the API at ${this.api.baseUrl()}. Is it running?`,
       );
     } finally {
       this.busy.set(false);

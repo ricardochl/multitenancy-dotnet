@@ -1,5 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { Router, RouterOutlet } from '@angular/router';
+import { Api } from './core/api';
 import { Auth } from './core/auth';
 import { FeatureFlags } from './core/feature-flags';
 
@@ -22,9 +23,11 @@ export class App {
   protected readonly auth = inject(Auth);
   private readonly flags = inject(FeatureFlags);
   private readonly router = inject(Router);
+  private readonly api = inject(Api);
 
   signOut(): void {
     this.auth.signOut();
+    this.api.reset();
     this.flags.clear();
     void this.router.navigateByUrl('/');
   }
