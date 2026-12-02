@@ -3,6 +3,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, OnDestroy, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Api } from './api';
+import { Auth } from './auth';
 
 /** What GET /me/context returns. */
 export interface TenantContext {
@@ -25,6 +26,7 @@ const REFRESH_MS = 5 * 60 * 1000;
 export class FeatureFlags implements OnDestroy {
   private readonly http = inject(HttpClient);
   private readonly api = inject(Api);
+  private readonly auth = inject(Auth);
   private readonly document = inject(DOCUMENT);
   private readonly _context = signal<TenantContext | null>(null);
   private timer?: ReturnType<typeof setInterval>;
@@ -55,6 +57,7 @@ export class FeatureFlags implements OnDestroy {
     } catch (e) {
       if (e instanceof HttpErrorResponse && e.status === 421 && e.error?.apiUrl) {
         this.api.use(e.error.apiUrl);
+        await this.auth.reissueFor(e.error.apiUrl); // the token is valid only for the deployment it was issued for
         return await firstValueFrom(this.http.get<TenantContext>(this.api.url('/me/context')));
       }
       throw e;
