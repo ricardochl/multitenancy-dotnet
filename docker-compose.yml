@@ -1,0 +1,12 @@
+# PostgreSQL with the catalog database and three business databases
+# (shared, dedicated and customer-hosted).
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./db:/scripts:ro
+      - ./db/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
