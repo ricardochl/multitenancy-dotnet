@@ -35,35 +35,17 @@ internal sealed class CentralApiCatalogSource(
 {
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    private CatalogDocument? _fromSnapshot;
-
     public async Task<long> GetVersionAsync(CancellationToken ct)
     {
-        try
-        {
-            using var request = Request("version");
-            using var response = await http.SendAsync(request, ct);
-            response.EnsureSuccessStatusCode();
-            var body = await response.Content.ReadFromJsonAsync<VersionResponse>(Json, ct);
-            _fromSnapshot = null;
-            return body!.Version;
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
-        {
-            // Central catalog unreachable. If nothing is loaded yet (startup), fall back to the local copy.
-            var snapshot = await ReadSnapshotAsync(ct);
-            if (snapshot is null) throw;
-
-            log.LogWarning(ex, "Central catalog unreachable; using the local copy (version {Version})", snapshot.Version);
-            _fromSnapshot = snapshot;
-            return snapshot.Version;
-        }
+        using var request = Request("version");
+        using var response = await http.SendAsync(request, ct);
+        response.EnsureSuccessStatusCode();
+        var body = await response.Content.ReadFromJsonAsync<VersionResponse>(Json, ct);
+        return body!.Version;
     }
 
     public async Task<CatalogSnapshot> LoadAsync(CancellationToken ct)
     {
-        if (_fromSnapshot is not null) return _fromSnapshot.ToSnapshot();
-
         using var request = Request("");
         using var response = await http.SendAsync(request, ct);
         response.EnsureSuccessStatusCode();
@@ -73,6 +55,10 @@ internal sealed class CentralApiCatalogSource(
         await WriteSnapshotAsync(document, ct);
         return document.ToSnapshot();
     }
+
+    /// <summary>The last good copy on disk, for a startup while the central catalog is down.</summary>
+    public async Task<CatalogSnapshot?> LoadLocalCopyAsync(CancellationToken ct) =>
+        (await ReadSnapshotAsync(ct))?.ToSnapshot();
 
     private HttpRequestMessage Request(string path)
     {

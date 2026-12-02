@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
@@ -39,10 +40,40 @@ internal sealed class ConnectionStringProvider(
         var connectionString = configuration.GetConnectionString(name)
             ?? throw new InvalidOperationException($"Missing ConnectionStrings:{name} for database '{databaseId}'.");
 
+        if (options.Value.ApplyPostgresSession)
+            ConnectionStringGuard.Check(connectionString, name);
+
         return new NpgsqlConnectionStringBuilder(connectionString)
         {
             ApplicationName = options.Value.ApplicationName,
         }.ConnectionString;
+    }
+}
+
+/// <summary>
+/// app.tenant_id is a SESSION setting, so a physical connection must never be shared between requests
+/// without being reset. Two connection string options break that and are refused:
+/// Multiplexing (many logical connections on one physical one) and No Reset On Close (the pool does not
+/// clear the session when the connection goes back).
+/// </summary>
+internal static partial class ConnectionStringGuard
+{
+    [GeneratedRegex(@"(^|;)\s*multiplexing\s*=\s*(true|yes|1)\s*(;|$)", RegexOptions.IgnoreCase)]
+    private static partial Regex Multiplexing();
+
+    [GeneratedRegex(@"(^|;)\s*no[ _]?reset[ _]?on[ _]?close\s*=\s*(true|yes|1)\s*(;|$)", RegexOptions.IgnoreCase)]
+    private static partial Regex NoResetOnClose();
+
+    public static void Check(string connectionString, string name)
+    {
+        if (Multiplexing().IsMatch(connectionString))
+            throw new InvalidOperationException(
+                $"ConnectionStrings:{name} enables Multiplexing. It shares one physical connection between requests, " +
+                "so app.tenant_id would leak between tenants. Remove it.");
+        if (NoResetOnClose().IsMatch(connectionString))
+            throw new InvalidOperationException(
+                $"ConnectionStrings:{name} sets No Reset On Close. The pool would give the next request a connection " +
+                "that still has the previous tenant's app.tenant_id. Remove it.");
     }
 }
 

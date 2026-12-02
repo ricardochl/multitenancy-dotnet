@@ -78,26 +78,69 @@ public class CentralCatalogTests : IDisposable
     }
 
     [Fact]
-    public async Task Starts_from_the_local_copy_when_the_central_catalog_is_down()
+    public async Task The_local_copy_is_there_for_a_startup_while_the_central_catalog_is_down()
     {
         // First run: central up, the copy gets written.
         var up = Source(new CentralStub(CentralSnapshot(), "bodega"));
         await up.GetVersionAsync(CancellationToken.None);
         await up.LoadAsync(CancellationToken.None);
 
-        // Restart with the central catalog down.
+        // Restart with the central catalog down: the source itself still fails; the copy is a separate call.
         var down = Source(new CentralStub(null, "bodega"));
-        Assert.Equal(7, await down.GetVersionAsync(CancellationToken.None));
-        var snapshot = await down.LoadAsync(CancellationToken.None);
+        await Assert.ThrowsAnyAsync<Exception>(() => down.GetVersionAsync(CancellationToken.None));
 
+        var snapshot = await down.LoadLocalCopyAsync(CancellationToken.None);
+        Assert.NotNull(snapshot);
+        Assert.Equal(7, snapshot!.Version);
         Assert.Equal(2, snapshot.Tenants.Count);
     }
 
     [Fact]
-    public async Task Without_a_local_copy_a_central_outage_is_an_error()
+    public async Task Without_a_local_copy_there_is_nothing_to_fall_back_to()
     {
         var down = Source(new CentralStub(null, "bodega"));
         await Assert.ThrowsAnyAsync<Exception>(() => down.GetVersionAsync(CancellationToken.None));
+        Assert.Null(await down.LoadLocalCopyAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public void A_flag_that_is_off_for_every_tenant_of_the_cell_is_not_sent()
+    {
+        var snapshot = CentralSnapshot() with
+        {
+            Flags = new FeatureFlagRules(
+                new Dictionary<string, FeatureFlag>
+                {
+                    ["new_cash_close"] = new("new_cash_close", false, 0, new HashSet<int> { 3 }, new HashSet<string>(), false),
+                    // not yet released: nobody has it, and the dedicated customer must not even learn its name
+                    ["secret_module"] = new("secret_module", false, 0, new HashSet<int>(), new HashSet<string>(), false),
+                    // released to the shared tier only
+                    ["shared_only"] = new("shared_only", false, 0, new HashSet<int> { 1 }, new HashSet<string>(), false),
+                    // would apply to the cell, but it is killed
+                    ["killed"] = new("killed", true, 0, new HashSet<int>(), new HashSet<string>(), true),
+                },
+                new Dictionary<(string, long), bool>
+                {
+                    [("secret_module", 5617)] = true,   // an override of a tenant of ANOTHER cell
+                }),
+        };
+
+        var document = CatalogDocument.ForCell(snapshot, "bodega");
+
+        Assert.Equal(new[] { "new_cash_close" }, document.FeatureFlags.Select(f => f.Key));
+        Assert.Empty(document.Overrides);
+    }
+
+    [Fact]
+    public void The_cell_still_evaluates_the_same_after_the_filter()
+    {
+        var full = CentralSnapshot();
+        var cell = CatalogDocument.ForCell(full, "bodega").ToSnapshot();
+
+        foreach (var tenant in cell.Tenants.Values)
+            Assert.Equal(
+                full.Flags.Evaluate("new_cash_close", tenant.TenantId, tenant.Tier, tenant.Plan),
+                cell.Flags.Evaluate("new_cash_close", tenant.TenantId, tenant.Tier, tenant.Plan));
     }
 
     private CentralApiCatalogSource Source(HttpMessageHandler handler) =>

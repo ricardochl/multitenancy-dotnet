@@ -33,6 +33,53 @@ public sealed class MultiTenancyOptions
 
     /// <summary>Used when <see cref="CatalogSource"/> is CentralApi.</summary>
     public CentralApiOptions CentralApi { get; set; } = new();
+
+    /// <summary>
+    /// Longest lifetime (exp - iat) accepted for a user token, in minutes. 0 = no limit.
+    /// A JWT cannot be revoked, so the shorter it lives, the sooner a suspension reaches every token.
+    /// Recommended once the login issues short tokens with refresh: 60 or less.
+    /// </summary>
+    public int MaxTokenLifetimeMinutes { get; set; }
+
+    /// <summary>
+    /// The tenant IDs this deployment may serve. A tenant outside the range is dropped from the catalog
+    /// (and logged), so a customer-hosted deployment cannot claim IDs that belong to someone else.
+    /// Both null = no restriction. Mirror of catalog.tenant_id_ranges.
+    /// </summary>
+    public TenantIdRange? TenantIdRange { get; set; }
+
+    /// <summary>Scopes and claim names that protect the catalog endpoints.</summary>
+    public EndpointSecurityOptions Endpoints { get; set; } = new();
+}
+
+/// <summary>Inclusive range of tenant IDs. Either end may be null (open).</summary>
+public sealed class TenantIdRange
+{
+    public long? From { get; set; }
+    public long? To { get; set; }
+
+    internal bool Contains(long tenantId) =>
+        (From is null || tenantId >= From) && (To is null || tenantId <= To);
+}
+
+/// <summary>
+/// How <c>MapCatalogEndpoint</c> and <c>MapCatalogSync</c> decide who may call them.
+/// A deployment credential has the cell claim and the read scope and NO tenant claim;
+/// an operator has the sync scope and NO tenant claim. A user token can never be either.
+/// </summary>
+public sealed class EndpointSecurityOptions
+{
+    /// <summary>Claim that names the cell a deployment credential belongs to.</summary>
+    public string CellClaim { get; set; } = "cell_id";
+
+    /// <summary>Claim with the scopes, space separated (OAuth "scope") or one claim per scope.</summary>
+    public string ScopeClaim { get; set; } = "scope";
+
+    /// <summary>Scope required to download the catalog of a cell.</summary>
+    public string CatalogReadScope { get; set; } = "catalog:read";
+
+    /// <summary>Scope required to force a sync.</summary>
+    public string CatalogSyncScope { get; set; } = "catalog:sync";
 }
 
 /// <summary>Names of the token claims that carry the tenant and the user.</summary>

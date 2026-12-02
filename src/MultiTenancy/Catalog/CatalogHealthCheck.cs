@@ -3,8 +3,9 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 namespace MultiTenancy;
 
 /// <summary>
-/// Unhealthy while no catalog has been loaded. Use it as the readiness check of the load balancer,
-/// so a new instance only receives traffic once it knows its tenants.
+/// Unhealthy while no catalog has been loaded. Tagged "ready": it belongs to READINESS only
+/// (<c>MapTenantHealthChecks</c> serves it at /health/ready). Never use it as a liveness probe: a catalog
+/// outage would make the orchestrator kill and restart every instance that has no copy to start from.
 /// </summary>
 internal sealed class CatalogHealthCheck(ITenantCatalog catalog) : IHealthCheck
 {

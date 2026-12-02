@@ -18,7 +18,10 @@ public sealed record CatalogDocument(
 
     /// <summary>
     /// The part of a full catalog that belongs to one cell: its databases, the tenants that live in
-    /// them, every flag definition and only the overrides of those tenants. Nothing about other customers.
+    /// them, only the flags that are ON for at least one of those tenants, and only their overrides.
+    /// Nothing about other customers, and no name of a feature that has not reached this cell.
+    /// A flag that is off for every tenant of the cell is left out: an unknown flag evaluates to off,
+    /// so the result is the same, and a change in the central catalog brings it in with the next sync.
     /// </summary>
     public static CatalogDocument ForCell(CatalogSnapshot snapshot, string cellId)
     {
@@ -26,13 +29,17 @@ public sealed record CatalogDocument(
         var databaseIds = databases.Select(d => d.DatabaseId).ToHashSet();
         var tenants = snapshot.Tenants.Values.Where(t => databaseIds.Contains(t.DatabaseId)).ToList();
         var tenantIds = tenants.Select(t => t.TenantId).ToHashSet();
+        var visibleFlags = snapshot.Flags.Definitions
+            .Where(f => tenants.Any(t => snapshot.Flags.Evaluate(f.Key, t.TenantId, t.Tier, t.Plan)))
+            .ToList();
+        var visibleKeys = visibleFlags.Select(f => f.Key).ToHashSet();
 
         return new CatalogDocument(
             snapshot.Version,
             databases.Select(d => new Database(d.DatabaseId, d.CellId, d.WriteConnectionName, d.ReadConnectionName, d.ApiUrl)).ToList(),
             tenants.Select(t => new Tenant(t.TenantId, t.Name, (int)t.Tier, StatusText(t.Status), t.DatabaseId, t.Plan)).ToList(),
-            snapshot.Flags.Definitions.Select(f => new Flag(f.Key, f.DefaultOn, f.Percentage, f.Tiers.ToArray(), f.Plans.ToArray(), f.KillSwitch)).ToList(),
-            snapshot.Flags.Overrides.Where(o => tenantIds.Contains(o.Key.TenantId))
+            visibleFlags.Select(f => new Flag(f.Key, f.DefaultOn, f.Percentage, f.Tiers.ToArray(), f.Plans.ToArray(), f.KillSwitch)).ToList(),
+            snapshot.Flags.Overrides.Where(o => tenantIds.Contains(o.Key.TenantId) && visibleKeys.Contains(o.Key.Key))
                 .Select(o => new Override(o.Key.Key, o.Key.TenantId, o.Value)).ToList());
     }
 

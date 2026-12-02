@@ -1,4 +1,6 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
@@ -25,7 +27,23 @@ public static class MultiTenancyExtensions
         if (configure is not null) options.Configure(configure);
         options
             .Validate(o => o.RefreshIntervalSeconds is >= 1 and <= 86_400, "RefreshIntervalSeconds must be between 1 and 86400 (one day).")
+            .Validate(o => o.MaxTokenLifetimeMinutes >= 0, "MaxTokenLifetimeMinutes cannot be negative.")
+            .Validate(o => o.TenantIdRange is not { From: { } f, To: { } t } || f <= t, "TenantIdRange.From must be less than or equal to To.")
             .ValidateOnStart();
+
+        // Policies of the catalog endpoints. They are part of the library so that mapping an endpoint
+        // is never "any authenticated caller": see MultiTenancyPolicies.
+        services.AddAuthorization();
+        services.AddOptions<AuthorizationOptions>().Configure<IOptions<MultiTenancyOptions>>((auth, mt) =>
+        {
+            var o = mt.Value;
+            auth.AddPolicy(MultiTenancyPolicies.CatalogReader, p => p
+                .RequireAuthenticatedUser()
+                .RequireAssertion(c => PolicyRules.IsDeploymentCredential(c.User, o)));
+            auth.AddPolicy(MultiTenancyPolicies.CatalogSync, p => p
+                .RequireAuthenticatedUser()
+                .RequireAssertion(c => PolicyRules.IsOperator(c.User, o)));
+        });
 
         services.AddHttpContextAccessor();
         services.AddScoped<TenantContext>();
@@ -59,7 +77,7 @@ public static class MultiTenancyExtensions
         services.AddSingleton<CatalogRefreshService>();
         services.AddSingleton<ICatalogSync>(sp => sp.GetRequiredService<CatalogRefreshService>());
         services.AddHostedService(sp => sp.GetRequiredService<CatalogRefreshService>());
-        services.AddHealthChecks().AddCheck<CatalogHealthCheck>("tenant-catalog");
+        services.AddHealthChecks().AddCheck<CatalogHealthCheck>("tenant-catalog", tags: [ReadyTag]);
 
         services.AddSingleton<IConnectionStringProvider, ConnectionStringProvider>();
         services.AddScoped<TenantConnectionInterceptor>();
@@ -92,23 +110,38 @@ public static class MultiTenancyExtensions
             .RequireAuthorization();
 
     /// <summary>
+    /// Two probes, because they answer different questions:
+    /// <c>{prefix}/live</c> = the process is running (checks nothing; a restart cannot fix a catalog outage);
+    /// <c>{prefix}/ready</c> = it knows its tenants (includes the catalog check; takes the instance out of rotation).
+    /// Point the orchestrator's liveness probe to /live and the load balancer to /ready.
+    /// </summary>
+    public static IEndpointRouteBuilder MapTenantHealthChecks(this IEndpointRouteBuilder app, string prefix = "/health")
+    {
+        prefix = prefix.TrimEnd('/');
+        app.MapHealthChecks($"{prefix}/live", new HealthCheckOptions { Predicate = _ => false });
+        app.MapHealthChecks($"{prefix}/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains(ReadyTag) });
+        return app;
+    }
+
+    /// <summary>
     /// Central side of tier 3: serves the catalog of ONE cell to its dedicated deployment.
     /// The cell comes from a claim of the caller's token (never from the URL), so a deployment can
     /// only read its own tenants. Maps GET {pattern} and GET {pattern}/version.
-    /// Requires authentication; add a policy with <c>.RequireAuthorization("policy")</c> on the result.
+    /// Protected by <see cref="MultiTenancyPolicies.CatalogReader"/> by default: only a deployment credential
+    /// (cell claim + catalog:read scope, no tenant). Pass <paramref name="policy"/> to use your own.
     /// </summary>
     public static RouteGroupBuilder MapCatalogEndpoint(
-        this IEndpointRouteBuilder app, string pattern = "/catalog", string cellClaim = "cell_id")
+        this IEndpointRouteBuilder app, string pattern = "/catalog", string? policy = null)
     {
-        var group = app.MapGroup(pattern).RequireAuthorization();
+        var group = app.MapGroup(pattern).RequireAuthorization(policy ?? MultiTenancyPolicies.CatalogReader);
 
-        group.MapGet("/version", (HttpContext http, ITenantCatalog catalog) =>
-            CellOf(http, cellClaim) is null
+        group.MapGet("/version", (HttpContext http, IOptions<MultiTenancyOptions> o, ITenantCatalog catalog) =>
+            CellOf(http, o.Value) is null
                 ? Results.Problem("The token has no cell.", statusCode: StatusCodes.Status403Forbidden)
                 : Results.Ok(new CentralApiCatalogSource.VersionResponse(catalog.Version)));
 
-        group.MapGet("", (HttpContext http, CachedTenantCatalog catalog) =>
-            CellOf(http, cellClaim) is { } cell
+        group.MapGet("", (HttpContext http, IOptions<MultiTenancyOptions> o, CachedTenantCatalog catalog) =>
+            CellOf(http, o.Value) is { } cell
                 ? Results.Ok(CatalogDocument.ForCell(catalog.Snapshot, cell))
                 : Results.Problem("The token has no cell.", statusCode: StatusCodes.Status403Forbidden));
 
@@ -120,21 +153,29 @@ public static class MultiTenancyExtensions
     /// Meant for deployments with a long interval (for example, daily in tier 3): call it after an
     /// urgent change in the central catalog, such as a kill switch or a suspension.
     /// <c>?force=true</c> reloads even when the version did not change.
-    /// Requires authentication; restrict it to operators with <c>.RequireAuthorization("policy")</c>.
+    /// Protected by <see cref="MultiTenancyPolicies.CatalogSync"/> by default: only an operator
+    /// (catalog:sync scope, no tenant). Pass <paramref name="policy"/> to use your own.
     /// </summary>
-    public static RouteHandlerBuilder MapCatalogSync(this IEndpointRouteBuilder app, string pattern = "/catalog/sync") =>
+    public static RouteHandlerBuilder MapCatalogSync(
+        this IEndpointRouteBuilder app, string pattern = "/catalog/sync", string? policy = null) =>
         app.MapPost(pattern, async (ICatalogSync sync, bool? force, CancellationToken ct) =>
         {
             var result = await sync.SyncAsync(force ?? false, ct);
             return result.Error is null
                 ? Results.Ok(result)
                 : Results.Problem(
-                    $"The catalog source did not answer: {result.Error}. Still on version {result.Version}.",
+                    $"The catalog source did not answer: {result.Error}. Now on version {result.Version}.",
                     statusCode: StatusCodes.Status503ServiceUnavailable);
         })
-        .RequireAuthorization();
+        .RequireAuthorization(policy ?? MultiTenancyPolicies.CatalogSync);
 
-    private static string? CellOf(HttpContext http, string claim) => http.User.FindFirst(claim)?.Value;
+    private static string? CellOf(HttpContext http, MultiTenancyOptions o)
+    {
+        var cell = http.User.FindFirst(o.Endpoints.CellClaim)?.Value;
+        return string.IsNullOrWhiteSpace(cell) ? null : cell;
+    }
+
+    internal const string ReadyTag = "ready";
 
     internal const string CentralCatalogHttpClient = "MultiTenancy.CentralCatalog";
 }

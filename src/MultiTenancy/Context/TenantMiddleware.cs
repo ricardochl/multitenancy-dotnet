@@ -32,6 +32,13 @@ internal sealed class TenantMiddleware(
             return;
         }
 
+        if (TokenLivesTooLong(http.User, options.Value.MaxTokenLifetimeMinutes))
+        {
+            log.LogWarning("Token of tenant {TenantId} rejected: lifetime above {Max} minutes", tenantId, options.Value.MaxTokenLifetimeMinutes);
+            await Reject(http, StatusCodes.Status401Unauthorized, "The token lives longer than this deployment accepts.");
+            return;
+        }
+
         var info = catalog.GetTenant(tenantId);
         if (info is null)
         {
@@ -40,9 +47,18 @@ internal sealed class TenantMiddleware(
             return;
         }
 
+        // A tenant without a database is a catalog error. Never let it through to fail later with a 500.
+        var database = catalog.GetDatabase(info.DatabaseId);
+        if (database is null)
+        {
+            log.LogError("Tenant {TenantId} points to database '{DatabaseId}', which is not in the catalog", tenantId, info.DatabaseId);
+            await Reject(http, StatusCodes.Status403Forbidden, "Tenant has no database.");
+            return;
+        }
+
         // A tenant of another deployment (for example, a dedicated one): tell the client where to go.
         var cell = options.Value.CellId;
-        if (!string.IsNullOrEmpty(cell) && catalog.GetDatabase(info.DatabaseId) is { } database && database.CellId != cell)
+        if (!string.IsNullOrEmpty(cell) && database.CellId != cell)
         {
             await Results.Problem(
                 "This tenant is served by another deployment.",
@@ -78,6 +94,15 @@ internal sealed class TenantMiddleware(
         {
             await next(http);
         }
+    }
+
+    // exp - iat above the limit. With a limit set, a token with no exp or iat cannot be checked, so it is refused.
+    private static bool TokenLivesTooLong(ClaimsPrincipal user, int maxMinutes)
+    {
+        if (maxMinutes <= 0) return false;
+        if (!long.TryParse(user.FindFirstValue("exp"), out var exp) || !long.TryParse(user.FindFirstValue("iat"), out var iat))
+            return true;
+        return exp - iat > maxMinutes * 60L;
     }
 
     private static Task Reject(HttpContext http, int status, string detail) =>

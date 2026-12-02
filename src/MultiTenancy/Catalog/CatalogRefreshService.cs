@@ -54,12 +54,16 @@ internal sealed class CatalogRefreshService(
             if (version == previous && !force)
                 return new CatalogSyncResult(previous, previous, Reloaded: false, Error: null);
 
-            cache.Replace(await source.LoadAsync(ct));
+            cache.Replace(CatalogValidator.Sanitize(await source.LoadAsync(ct), options.Value, log));
             log.LogInformation("Tenant catalog loaded: version {Version}", cache.Version);
             return new CatalogSyncResult(previous, cache.Version, Reloaded: true, Error: null);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            // Startup with the source down: run on the local copy, if the source keeps one.
+            if (previous == 0 && await TryLocalCopyAsync(ex, ct) is { } fromCopy)
+                return fromCopy;
+
             if (previous == 0)
                 log.LogError(ex, "Could not read the tenant catalog: no tenant can get in until it answers");
             else
@@ -69,6 +73,27 @@ internal sealed class CatalogRefreshService(
         finally
         {
             _gate.Release();
+        }
+    }
+
+    // Only reached while nothing is loaded. The result still carries an error, so a caller of the sync
+    // endpoint knows the deployment is on a copy and the source did not answer.
+    private async Task<CatalogSyncResult?> TryLocalCopyAsync(Exception sourceError, CancellationToken ct)
+    {
+        try
+        {
+            var copy = await source.LoadLocalCopyAsync(ct);
+            if (copy is null) return null;
+
+            cache.Replace(CatalogValidator.Sanitize(copy, options.Value, log));
+            log.LogWarning(sourceError, "Catalog source unreachable; running on the local copy (version {Version})", cache.Version);
+            return new CatalogSyncResult(0, cache.Version, Reloaded: true,
+                Error: $"Source unreachable, running on the local copy of version {cache.Version}: {sourceError.Message}");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.LogError(ex, "The local catalog copy could not be used");
+            return null;
         }
     }
 }
