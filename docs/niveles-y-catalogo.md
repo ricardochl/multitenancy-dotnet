@@ -149,12 +149,24 @@ La credencial del ambiente va aparte, en su gestor de secretos, como `MultiTenan
 3. Lo pone en memoria y lo escribe en `SnapshotPath`: primero en un archivo temporal y después lo mueve, para que un corte nunca deje una copia a medias.
 4. Solo tiene la cadena de **su** base. No puede conectarse a ninguna otra.
 
-**Si el catálogo central se cae:**
-- mientras corre, sigue con la foto en memoria;
-- si reinicia, carga la copia local del archivo y arranca normal;
-- solo no se pueden aplicar cambios hasta que la central vuelva.
+### La copia local
 
-`SnapshotPath` debe estar en un volumen que sobreviva a los reinicios del contenedor (por ejemplo, EFS). Si se deja vacío, no hay copia y el ambiente no puede arrancar mientras la central esté caída.
+Hay **un solo catálogo: el central**. La copia local no es otro catálogo: es la última respuesta de la central guardada en un archivo. Nadie la edita ni la administra.
+
+**Existe solo por si la central no responde**, y solo se usa cuando la API arranca y la central no contesta:
+
+| Situación | ¿Se usa la copia? |
+| --- | --- |
+| Todo funciona normal | No. La API trabaja con el catálogo en memoria; en cada sincronización solo reescribe el archivo |
+| La central se cae y la API sigue corriendo | No. Sigue con lo que tiene en memoria |
+| La central se cae y la API se reinicia (despliegue, autoescalado, falla del contenedor) | **Sí.** Carga la copia y arranca normal |
+| La central vuelve | Deja de usarse. En la siguiente sincronización baja todo de la central y reescribe la copia |
+
+Mientras la central esté caída, el ambiente sigue atendiendo; solo no recibe cambios (suspensiones, flags) hasta que vuelva.
+
+- Si se borra el archivo, no pasa nada: la siguiente sincronización lo vuelve a crear.
+- `SnapshotPath` debe estar en un volumen que sobreviva a los reinicios del contenedor (por ejemplo, EFS).
+- Si `SnapshotPath` se deja vacío, no hay copia: el ambiente funciona igual, pero no puede arrancar mientras la central esté caída.
 
 **Health check:** `app.MapHealthChecks("/health")` responde *Unhealthy* mientras no haya catálogo cargado. Úsalo como chequeo del balanceador para que una instancia nueva no reciba tráfico antes de conocer a sus organizaciones.
 
