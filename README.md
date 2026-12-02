@@ -58,6 +58,8 @@ docs/                     documentación
 - [Niveles de aislamiento](docs/niveles.md)
 - [Cómo usa cada nivel la librería y el catálogo central](docs/niveles-y-catalogo.md)
 - [Uso en una API](docs/uso-en-una-api.md)
+- [Implementar en una API existente](docs/implementar-en-la-api.md)
+- [Implementar en un frontend existente](docs/implementar-en-el-frontend.md)
 - [Autenticación y accesos](docs/auth.md)
 - [Feature flags](docs/feature-flags.md)
 - [Base de datos](docs/base-de-datos.md)
