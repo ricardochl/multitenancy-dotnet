@@ -131,6 +131,23 @@ select * from sec.rls_gaps;   -- tablas con tenant_id sin protección completa. 
 
 - **Un chequeo periódico en producción**, en cada base dedicada, con la misma consulta.
 
+`sec.rls_gaps` solo mira las tablas. Para todo lo demás que puede saltarse RLS por accidente, hay una vista que las reúne, y es la que debe usar el pipeline:
+
+```sql
+select * from sec.security_gaps;   -- debe devolver 0 filas
+```
+
+| Tipo (`kind`) | Qué encontró | Cómo se arregla |
+| --- | --- | --- |
+| `rls` | Tabla con `tenant_id` sin RLS activo, forzado o sin política | `sec.apply_tenant_isolation(...)` |
+| `definer_function` | Función `SECURITY DEFINER` con dueño que se salta RLS, o sin `search_path` | Cambiar el dueño a un rol sin `BYPASSRLS` y fijar `set search_path = public, pg_temp` |
+| `view` | Vista de un dueño que se salta RLS | `alter view ... set (security_invoker = true)` |
+| `materialized_view` | Vista materializada (no tiene RLS) | Exponerla solo por una vista filtrada, o quitarla |
+| `foreign_key` | Llave foránea que no incluye `tenant_id` | Llave compuesta (ver "Casos especiales") |
+| `ownership` | `app_business` es dueño de objetos o tiene `BYPASSRLS` | Cambiar el dueño; quitar el permiso |
+
+El script que lo comprueba con casos reales está en `db/tests/business_security.sql`; `db/tests/run.sh` lo corre.
+
 Para ver el estado completo:
 
 ```sql
@@ -149,15 +166,15 @@ select * from sec.rls_coverage order by table_name;
 
 1. Se crean con `tenant_id bigint not null` y un índice que empiece por `tenant_id`.
 2. En la misma migración: `select * from sec.apply_tenant_isolation('public', array['nueva_tabla']);`
-3. Si alguien lo olvida, `sec.rls_gaps` lo detecta en el pipeline y frena el merge.
+3. Si alguien lo olvida, `sec.security_gaps` lo detecta en el pipeline y frena el merge.
 
 ## Casos especiales
 
 | Caso | Problema | Qué hacer |
 | --- | --- | --- |
 | **Llaves foráneas** | No pasan por RLS: un detalle de la organización A podría apuntar a un encabezado de la B | Llaves compuestas: `unique (tenant_id, id)` en el padre y `foreign key (tenant_id, parent_id) references parent (tenant_id, id)` |
-| **Vistas** | Corren con los permisos de su dueño y pueden saltarse RLS | Crearlas con `security_invoker = true` (PostgreSQL 15+) o filtrar por `sec.current_tenant()` |
-| **Funciones `SECURITY DEFINER`** | Corren como su dueño y se saltan RLS | Evitarlas, o filtrar por organización dentro |
+| **Vistas** | Corren con los permisos de su dueño. Si el dueño es un superusuario o tiene `BYPASSRLS`, se saltan RLS | Crearlas con `security_invoker = true` (PostgreSQL 15+) o que su dueño sea un rol normal |
+| **Funciones `SECURITY DEFINER`** | Corren como su dueño. Con `force row level security`, un dueño normal **sigue filtrado**; un superusuario o `BYPASSRLS` no | Dueño sin `BYPASSRLS` y `search_path` fijo. Las migraciones suelen correr como superusuario: ojo con el dueño de lo que crean |
 | **Vistas materializadas** | No tienen RLS | Incluir `tenant_id` y exponerlas solo por una vista filtrada |
 | **Dueño de las tablas** | RLS no le aplica sin `force` | `force row level security`, y que la API nunca sea el dueño |
 | **Superusuario o `BYPASSRLS`** | Siempre se salta RLS | La API usa `app_business`; las migraciones, el rol dueño; nadie más con esos permisos |

@@ -45,7 +45,7 @@ builder.Services.AddMultiTenancy(builder.Configuration, o =>
 app.UseAuthentication();
 app.UseMultiTenancy();        // después de UseAuthentication
 app.UseAuthorization();
-app.MapHealthChecks("/health");
+app.MapTenantHealthChecks();   // /health/live y /health/ready
 ```
 
 Configuración:
@@ -61,7 +61,7 @@ Configuración:
 }
 ```
 
-**Verificar:** las rutas anónimas siguen funcionando; las autenticadas siguen funcionando para todas las organizaciones; `/health` responde *Healthy*.
+**Verificar:** las rutas anónimas siguen funcionando; las autenticadas siguen funcionando para todas las organizaciones; `/health/live` y `/health/ready` responden *Healthy*.
 
 ## 3. Conexiones por la librería
 
@@ -205,4 +205,9 @@ La última capa. Se hace después de los pasos anteriores, porque RLS deja sin d
 - [ ] El filtro global está activo y probado con dos organizaciones.
 - [ ] `sec.rls_gaps` está vacía en todas las bases de negocio.
 - [ ] El usuario de base de la API no es dueño de las tablas ni tiene `BYPASSRLS`.
-- [ ] `/health` está configurado como chequeo del balanceador.
+- [ ] `/health/ready` es el chequeo del balanceador y `/health/live` el *liveness* del orquestador (nunca el catálogo como *liveness*).
+- [ ] La cadena de conexión no tiene `Multiplexing` ni `No Reset On Close`, y no hay PgBouncer en modo *transaction* delante de la base.
+- [ ] La autenticación valida emisor, audiencia y vigencia.
+- [ ] `select * from sec.security_gaps` devuelve 0 filas en cada base de negocio (incluye funciones `SECURITY DEFINER`, vistas, llaves foráneas y dueños).
+
+Ver [seguridad.md](seguridad.md) para la lista completa.

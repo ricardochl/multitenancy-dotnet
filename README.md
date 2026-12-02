@@ -45,7 +45,8 @@ app.MapPost("/cash-register/close", (TenantContext t, IFeatureFlags flags) =>
 src/MultiTenancy/         la librería (net8.0 y net10.0)
 tests/MultiTenancy.Tests/ pruebas unitarias (xUnit)
 db/catalog/               esquema del catálogo: tenants, bases, flags, auditoría
-db/business/              esquema de negocio con RLS y herramientas para aplicarlo (el mismo en todas las bases)
+db/business/              esquema de negocio con RLS, herramientas para aplicarlo y verificaciones de seguridad (el mismo en todas las bases)
+db/tests/                 pruebas SQL: rangos de IDs, aislamiento RLS y verificaciones (run.sh)
 db/sample/                datos del ejemplo
 samples/Api/              API .NET que consume la librería
 samples/web/              Angular 22: /me/context, *ifFlag y flagGuard
@@ -58,6 +59,7 @@ docs/                     documentación
 - [Niveles de aislamiento](docs/niveles.md)
 - [Cómo usa cada nivel la librería y el catálogo central](docs/niveles-y-catalogo.md)
 - [Uso en una API](docs/uso-en-una-api.md)
+- [Seguridad](docs/seguridad.md): qué protege, hallazgos de la revisión y lista de verificación
 - [Implementar en una API existente](docs/implementar-en-la-api.md)
 - [Implementar en un frontend existente](docs/implementar-en-el-frontend.md)
 - [Autenticación y accesos](docs/auth.md)

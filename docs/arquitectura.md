@@ -32,10 +32,10 @@ flowchart LR
 | Pieza | Qué hace |
 | --- | --- |
 | `TenantContext` | La organización del request: id, nombre, nivel, estado, plan, base, usuario. Uno por request (scoped). Solo lo llena la librería. |
-| `TenantMiddleware` | Después de `UseAuthentication`. Lee el claim del token, busca la organización en el catálogo y llena el contexto. Responde 403 si no existe o está suspendida, y 423 si está migrando y el request escribe. |
+| `TenantMiddleware` | Después de `UseAuthentication`. Lee el claim del token, busca la organización en el catálogo y llena el contexto. Responde 403 si no existe, no tiene base o está suspendida, 401 si el token vive más de `MaxTokenLifetimeMinutes`, y 423 si está migrando y el request escribe. |
 | `ITenantCatalog` | Única puerta al catálogo. Organizaciones, bases y reglas de flags, en memoria. |
 | `ICatalogSource` | De dónde sale el catálogo: la base de catálogo (`DatabaseCatalogSource`, niveles 1 y 2), el endpoint central con copia local (`CentralApiCatalogSource`, nivel 3) o la configuración (`ConfigurationCatalogSource`, nivel 4). |
-| `CatalogRefreshService` | Carga el catálogo al arrancar y cada `RefreshIntervalSeconds` (de 1 segundo a 1 día) revisa la versión. Si cambió, recarga. Si la fuente no responde, sigue con la última foto buena. |
+| `CatalogRefreshService` | Carga el catálogo al arrancar y cada `RefreshIntervalSeconds` (de 1 segundo a 1 día) revisa la versión. Si cambió, recarga. Si la fuente no responde, sigue con la última foto buena; solo al arrancar usa la copia local de la fuente. Descarta las organizaciones con base inexistente o fuera de `TenantIdRange`. |
 | `ICatalogSync` y `MapCatalogSync()` | Sincroniza el catálogo en el momento, sin esperar al siguiente refresco: `POST /catalog/sync`. |
 | `IConnectionStringProvider` | Convierte (base, escritura o lectura) en una cadena de conexión. El catálogo guarda el **nombre** de la cadena; la cadena con contraseña vive en la configuración o en el gestor de secretos. |
 | `TenantConnectionInterceptor` | Interceptor de EF Core. Antes de abrir, apunta la conexión a la base de la organización. Después de abrir, fija `app.tenant_id` para RLS. |
@@ -43,8 +43,10 @@ flowchart LR
 | `IFeatureFlags` | Evalúa flags en memoria. Orden: apagado de emergencia → excepción por organización → nivel o plan → porcentaje → valor por defecto. |
 | `ITenantScopeFactory` | Para trabajos en segundo plano: crea un scope nuevo con la organización que el trabajo capturó. |
 | `MapTenantContext()` | Expone `GET /me/context` con organización, nivel, plan, apiUrl y flags evaluados, para el frontend. |
-| `MapCatalogEndpoint()` | En la central: sirve a cada ambiente de nivel 3 el catálogo de su celda, según el claim `cell_id` de su token. |
-| Health check `tenant-catalog` | *Unhealthy* mientras no haya catálogo cargado, para que el balanceador no mande tráfico a una instancia que no conoce a sus organizaciones. |
+| `MapCatalogEndpoint()` | En la central: sirve a cada ambiente de nivel 3 el catálogo de su celda, según el claim `cell_id` de su token, con los flags que le corresponden. Protegido por la política `multitenancy.catalog-reader`. |
+| Políticas `multitenancy.catalog-reader` y `multitenancy.catalog-sync` | Quién puede bajar el catálogo (credencial de despliegue) y quién puede forzar una sincronización (operador). Un token con `tenant_id` nunca califica. |
+| `MapTenantHealthChecks()` | `/health/live` (el proceso está vivo) y `/health/ready` (incluye el chequeo `tenant-catalog`: *Unhealthy* mientras no haya catálogo). |
+| `ConnectionStringGuard` | Rechaza `Multiplexing` y `No Reset On Close`: comparten o no reinician la sesión donde vive `app.tenant_id`. |
 | `CellId` | La celda que atiende el despliegue. Una organización de otra celda recibe 421 con la `apiUrl` a la que debe ir. |
 
 ## Flujo de un request

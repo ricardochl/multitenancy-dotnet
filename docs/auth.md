@@ -5,8 +5,8 @@ Hay cuatro tipos de acceso, cada uno con su propia credencial:
 | Quién | A qué | Con qué credencial | Qué decide |
 | --- | --- | --- | --- |
 | **Usuario** (app, POS, backoffice) | La API de su organización | Token del login con el claim `tenant_id` | De qué organización es cada request |
-| **Despliegue de nivel 3** | El catálogo central (`GET /catalog`) | Token del ambiente con el claim `cell_id` | Qué parte del catálogo puede bajar |
-| **Operador** | Sincronizar el catálogo (`POST /catalog/sync`) | Token con un rol de operador | Quién puede forzar una sincronización |
+| **Despliegue de nivel 3** | El catálogo central (`GET /catalog`) | Token del ambiente con `cell_id` y `scope: catalog:read`, sin `tenant_id` | Qué parte del catálogo puede bajar |
+| **Operador** | Sincronizar el catálogo (`POST /catalog/sync`) | Token con `scope: catalog:sync`, sin `tenant_id` | Quién puede forzar una sincronización |
 | **API** | Su base de negocio y la base del catálogo | Usuario y contraseña de base (o IAM) | Qué filas ve (RLS) |
 
 La librería **no autentica**: eso lo hace la API con `AddAuthentication().AddJwtBearer(...)`. La librería toma lo que la autenticación ya validó y decide la organización, la base y los flags.
@@ -32,15 +32,29 @@ La librería **no autentica**: eso lo hace la API con `AddAuthentication().AddJw
 
 Si el login existente usa otros nombres (por ejemplo `CodOrganizacion`), no hace falta cambiar el login: se cambian los nombres en la configuración.
 
-En la API, `MapInboundClaims = false` para que .NET no renombre los claims:
+En la API, `MapInboundClaims = false` para que .NET no renombre los claims, y **emisor, audiencia y vigencia siempre validados**:
 
 ```csharp
 builder.Services.AddAuthentication().AddJwtBearer(o =>
 {
     o.MapInboundClaims = false;
-    o.Authority = "https://login.example.com";   // o la clave de firma, según el emisor
+    o.Authority = "https://login.example.com";        // o la clave de firma, según el emisor
+    o.TokenValidationParameters.ValidateIssuer = true;
+    o.TokenValidationParameters.ValidateAudience = true;
+    o.TokenValidationParameters.ValidAudience = "pos-api-central";   // distinta en cada despliegue
+    o.TokenValidationParameters.ValidateLifetime = true;
 });
 ```
+
+### Una audiencia por despliegue
+
+Cada despliegue acepta solo los tokens emitidos **para él** (`aud`). Un token de la API central no sirve en el ambiente de nivel 3, aunque la firma sea válida: el catálogo ya lo frenaba por organización, y la audiencia lo frena antes, por despliegue. El login, que sabe en qué despliegue vive cada organización, pone la audiencia que corresponde.
+
+Cuando la API central responde 421 a una organización de otro despliegue, la app vuelve al login para pedir un token con la audiencia de ese despliegue (el ejemplo lo hace en `Auth.reissueFor`).
+
+### Vida corta
+
+Un JWT no se puede revocar. Mientras viva, la firma es válida; lo que lo corta es que la organización esté suspendida en el catálogo. Para acotar la ventana, el login emite tokens de 60 minutos o menos con renovación, y la API lo exige con `MultiTenancy:MaxTokenLifetimeMinutes`. Ver [seguridad.md](seguridad.md).
 
 ### Qué hace la librería con el token
 
@@ -48,8 +62,10 @@ builder.Services.AddAuthentication().AddJwtBearer(o =>
 flowchart TD
     A[Request con token] --> B{¿Autenticado y con tenant_id?}
     B -- no --> Z[Pasa sin organización<br/>rutas anónimas]
-    B -- sí --> C{¿Está en el catálogo?}
-    C -- no --> E403a[403 Unknown tenant]
+    B -- sí --> L{¿Vive más de MaxTokenLifetimeMinutes?}
+    L -- sí --> E401[401]
+    L -- no --> C{¿Está en el catálogo con su base?}
+    C -- no --> E403a[403 Unknown tenant o sin base]
     C -- sí --> D{¿Su base es de otra celda?}
     D -- sí --> E421[421 + apiUrl de su despliegue]
     D -- no --> F{¿Suspendida?}
@@ -91,8 +107,10 @@ La API de un ambiente de nivel 3 baja su parte del catálogo de la central (`GET
 Un token emitido para el ambiente, no para una persona:
 
 ```json
-{ "sub": "deployment-bodega", "cell_id": "bodega", "exp": 1798848000 }
+{ "sub": "deployment-bodega", "cell_id": "bodega", "scope": "catalog:read", "exp": 1798848000 }
 ```
+
+Una credencial de despliegue **nunca lleva `tenant_id`**: si lo lleva, es un token de usuario y la central lo rechaza.
 
 - Va en el gestor de secretos del ambiente como `MultiTenancy__CentralApi__AccessToken`.
 - **El `cell_id` del token decide qué se descarga.** La URL no tiene parámetros de celda, así que un ambiente no puede pedir la de otro.
@@ -101,11 +119,10 @@ Un token emitido para el ambiente, no para una persona:
 ### Del lado de la central
 
 ```csharp
-builder.Services.AddAuthorization(o =>
-    o.AddPolicy("deployments", p => p.RequireClaim("cell_id")));
-
-app.MapCatalogEndpoint().RequireAuthorization("deployments");
+app.MapCatalogEndpoint();
 ```
+
+La política `multitenancy.catalog-reader` ya viene con la librería: exige `cell_id`, el alcance `catalog:read` y la ausencia de `tenant_id`. Los nombres de los claims y de los alcances se cambian en `MultiTenancy:Endpoints`.
 
 En producción conviene un emisor de credenciales de servicio aparte del login de usuarios (client credentials de OAuth), con vencimiento y rotación.
 
@@ -114,13 +131,10 @@ En producción conviene un emisor de credenciales de servicio aparte del login d
 `POST /catalog/sync` fuerza la sincronización de un despliegue. Debe quedar solo para el equipo:
 
 ```csharp
-builder.Services.AddAuthorization(o =>
-    o.AddPolicy("operators", p => p.RequireRole("catalog-operator")));
-
-app.MapCatalogSync().RequireAuthorization("operators");
+app.MapCatalogSync();
 ```
 
-Sin una política, `MapCatalogSync()` solo exige un token válido, de cualquier usuario. El ejemplo lo deja así para poder probarlo; en producción, no.
+La política `multitenancy.catalog-sync` ya viene con la librería: exige el alcance `catalog:sync` y la ausencia de `tenant_id`. Un usuario de una organización no puede forzar una sincronización. Si se necesita algo más estricto, se agrega `.RequireAuthorization("mi-politica")` o se reemplaza con `MapCatalogSync(policy: "mi-politica")`.
 
 ## 4. La API → sus bases de datos
 
@@ -164,6 +178,7 @@ select set_config('app.tenant_id', '5617', false),
 - `app.tenant_id` lo usa RLS: sin ese valor, la base no devuelve filas.
 - `app.user_id` lo usa la auditoría.
 - Se fija en **cada** apertura, también en vacío cuando no hay organización, para que una conexión reutilizada del pool nunca herede la organización de otro request.
+- Es un valor de **sesión**, así que la conexión física no se puede compartir entre requests sin reiniciarse. La librería rechaza `Multiplexing=true` y `No Reset On Close=true` en la cadena de conexión, y no se debe poner PgBouncer en modo *transaction* delante de la base. Ver [seguridad.md](seguridad.md).
 
 ### Sin contraseña: autenticación IAM (recomendado en AWS)
 

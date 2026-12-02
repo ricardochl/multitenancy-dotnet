@@ -42,15 +42,33 @@ cd samples/Api
 MultiTenancy__CentralApi__AccessToken=$TOKEN dotnet run --launch-profile tier3
 ```
 
-Sincroniza una vez al día y guarda su copia local en `samples/Api/data/catalog-snapshot.json`. Para que un cambio del catálogo central llegue antes, fuerza la sincronización con cualquier token válido del ejemplo:
+Sincroniza una vez al día y guarda su copia local en `samples/Api/data/catalog-snapshot.json`. Para que un cambio del catálogo central llegue antes, fuerza la sincronización con un token de **operador** (un token de usuario recibe 403):
 
 ```bash
-USER_TOKEN=$(curl -s "http://localhost:5080/dev/token?tenant=6001" | sed 's/.*"token":"\([^"]*\)".*/\1/')
-curl -X POST http://localhost:5081/catalog/sync -H "Authorization: Bearer $USER_TOKEN"
-```
- Para probar que sobrevive a una caída de la central: detén la API de :5080, reinicia la de :5081 y entra como Bodega Centro.
+OPERATOR=$(curl -s "http://localhost:5081/dev/operator-token" | sed 's/.*"token":"\([^"]*\)".*/\1/')
+curl -X POST http://localhost:5081/catalog/sync -H "Authorization: Bearer $OPERATOR"
 
-## 3. Frontend
+# Comprobar que un token de usuario NO puede:
+USER_TOKEN=$(curl -s "http://localhost:5081/dev/token?tenant=6001" | sed 's/.*"token":"\([^"]*\)".*/\1/')
+curl -i -X POST http://localhost:5081/catalog/sync -H "Authorization: Bearer $USER_TOKEN"   # 403
+```
+
+Cada despliegue acepta solo tokens emitidos para él (audiencia): un token de :5080 recibe 401 en :5081. Los endpoints `/dev/*` existen solo porque los `appsettings` del ejemplo activan `Sample:DevTokens`; en cualquier otro ambiente no existen.
+
+Para probar que sobrevive a una caída de la central: detén la API de :5080, reinicia la de :5081 y entra como Bodega Centro.
+
+## 3. Pruebas
+
+```bash
+# Base de datos: rangos de IDs, aislamiento RLS y verificaciones de seguridad
+PGHOST=localhost PGUSER=postgres PGPASSWORD=postgres db/tests/run.sh
+
+# Librería. Con la variable, incluye la prueba de aislamiento con pool real
+MULTITENANCY_TEST_BUSINESS="Host=localhost;Database=business_shared;Username=app_business;Password=app_business" \
+  dotnet test
+```
+
+## 4. Frontend
 
 ```bash
 cd samples/web

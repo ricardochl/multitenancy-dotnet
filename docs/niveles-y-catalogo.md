@@ -140,12 +140,12 @@ insert into catalog.tenants (tenant_id, name, tier, database_id, plan) values
 }
 ```
 
-La credencial del ambiente va aparte, en su gestor de secretos, como `MultiTenancy__CentralApi__AccessToken`. Es un token con el claim `cell_id = bodega`, firmado por la central.
+La credencial del ambiente va aparte, en su gestor de secretos, como `MultiTenancy__CentralApi__AccessToken`. Es un token con `cell_id = bodega` y `scope = catalog:read`, sin `tenant_id`, firmado por la central.
 
 **Cómo funciona:**
 
 1. Una vez al día (`RefreshIntervalSeconds: 86400`), y cada vez que alguien llama a `POST /catalog/sync`, la API pregunta a `GET /catalog/version` si cambió la versión.
-2. Si cambió, baja `GET /catalog`: solo las bases de `bodega`, sus organizaciones, las definiciones de flags y las excepciones de sus organizaciones. Nunca ve a otros clientes.
+2. Si cambió, baja `GET /catalog`: solo las bases de `bodega`, sus organizaciones, **los flags que están encendidos para alguna de ellas** y las excepciones de sus organizaciones. Nunca ve a otros clientes, ni el nombre de una función que todavía no les llega. Un flag que no se envía se evalúa como apagado, igual que uno apagado.
 3. Lo pone en memoria y lo escribe en `SnapshotPath`: primero en un archivo temporal y después lo mueve, para que un corte nunca deje una copia a medias.
 4. Solo tiene la cadena de **su** base. No puede conectarse a ninguna otra.
 
@@ -162,13 +162,13 @@ Hay **un solo catálogo: el central**. La copia local no es otro catálogo: es l
 | La central se cae y la API se reinicia (despliegue, autoescalado, falla del contenedor) | **Sí.** Carga la copia y arranca normal |
 | La central vuelve | Deja de usarse. En la siguiente sincronización baja todo de la central y reescribe la copia |
 
-Mientras la central esté caída, el ambiente sigue atendiendo; solo no recibe cambios (suspensiones, flags) hasta que vuelva.
+Mientras la central esté caída, el ambiente sigue atendiendo; solo no recibe cambios (suspensiones, flags) hasta que vuelva. Una sincronización forzada en ese momento responde **503**: no "recarga" la copia vieja haciéndose pasar por una actualización.
 
 - Si se borra el archivo, no pasa nada: la siguiente sincronización lo vuelve a crear.
 - `SnapshotPath` debe estar en un volumen que sobreviva a los reinicios del contenedor (por ejemplo, EFS).
 - Si `SnapshotPath` se deja vacío, no hay copia: el ambiente funciona igual, pero no puede arrancar mientras la central esté caída.
 
-**Health check:** `app.MapHealthChecks("/health")` responde *Unhealthy* mientras no haya catálogo cargado. Úsalo como chequeo del balanceador para que una instancia nueva no reciba tráfico antes de conocer a sus organizaciones.
+**Health checks:** `app.MapTenantHealthChecks()` expone `/health/live` (el proceso está vivo, no revisa nada) y `/health/ready` (responde *Unhealthy* mientras no haya catálogo cargado). El balanceador usa `/ready`, para que una instancia nueva no reciba tráfico antes de conocer a sus organizaciones; el orquestador usa `/live`, para que una caída de la central no provoque reinicios en bucle.
 
 **Administración:** suspender una de sus organizaciones o encender un flag se hace en el catálogo central, igual que para el nivel 1. Llega al ambiente en la siguiente sincronización: la diaria, o antes si se llama a `/catalog/sync`.
 
@@ -177,6 +177,7 @@ Mientras la central esté caída, el ambiente sigue atendiendo; solo no recibe c
 Como una infraestructura dedicada cambia poco, se sincroniza una vez al día. Para lo urgente (apagar un flag que está fallando, suspender una organización) se fuerza la sincronización:
 
 ```bash
+# $TOKEN_OPERADOR: token con scope catalog:sync y sin tenant_id
 curl -X POST https://api.bodega.example/catalog/sync -H "Authorization: Bearer $TOKEN_OPERADOR"
 ```
 
@@ -188,7 +189,7 @@ curl -X POST https://api.bodega.example/catalog/sync -H "Authorization: Bearer $
 - `?force=true` recarga aunque la versión sea la misma, por ejemplo para reescribir una copia local dañada.
 - Si la central no responde, devuelve **503** y el ambiente sigue con la versión que tenía.
 - Si el ambiente tiene varias instancias, hay que llamar a cada una, o llamar una vez por instancia desde el pipeline. Cada instancia tiene su propio catálogo en memoria.
-- En la API se habilita con `app.MapCatalogSync()`. En producción se restringe a operadores con una política: `app.MapCatalogSync().RequireAuthorization("operators")`.
+- En la API se habilita con `app.MapCatalogSync()`. Ya viene protegido: solo entra un token de operador (`scope: catalog:sync`, sin `tenant_id`). Para otra política: `app.MapCatalogSync(policy: "mi-politica")`.
 
 El intervalo se puede poner entre 1 segundo y 1 día. Si en algún momento quieren que los cambios lleguen solos más rápido, basta con bajarlo (por ejemplo, a 300 segundos).
 

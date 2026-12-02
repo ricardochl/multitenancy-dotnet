@@ -15,6 +15,7 @@ Los scripts están numerados y se aplican una sola vez, en orden (por ejemplo, c
 | `catalog.databases` | Cada base de negocio y el **nombre** de su cadena de conexión de escritura y de lectura. Nunca contraseñas. |
 | `catalog.tenants` | Cada organización: nombre, nivel (1 a 4), estado (`active`, `migrating`, `suspended`), base y plan. |
 | `catalog.feature_flags`, `catalog.feature_flag_overrides` | Ver [feature-flags.md](feature-flags.md). |
+| `catalog.tenant_id_ranges` | IDs de organización reservados para cada celda. Los rangos no se solapan, y un ID reservado para una celda no puede crearse en otra. Ver [seguridad.md](seguridad.md). |
 | `catalog.version` | Número que sube con cada cambio. Las APIs lo revisan para saber si recargar. |
 | `catalog.audit_log` | Quién cambió qué, antes y después. Lo llena un trigger; quién se toma de `app.user_id`. |
 
@@ -40,7 +41,7 @@ create policy tenant_isolation on sales
 
 `sec.current_tenant()` lee `app.tenant_id`, que la librería fija en cada conexión. Sin ese valor, RLS no devuelve filas.
 
-Para aplicarla a muchas tablas, activarla por grupos y verificar que no falte ninguna, ver [rls.md](rls.md).
+Para aplicarla a muchas tablas, activarla por grupos y verificar que no falte ninguna, ver [rls.md](rls.md). `select * from sec.security_gaps` reúne todas las verificaciones (tablas, funciones, vistas, llaves foráneas y dueños) y debe devolver 0 filas.
 
 Roles:
 - `app_business`: el de las APIs. **Sin `BYPASSRLS` y sin ser dueño de las tablas**: RLS no aplica al dueño ni a un rol con `BYPASSRLS`.
@@ -59,7 +60,7 @@ alter table order_lines
 ### Vistas y funciones
 
 - Las vistas deben crearse con `security_invoker = true` (PostgreSQL 15+), o filtrar por `sec.current_tenant()`.
-- Las funciones `SECURITY DEFINER` se saltan el RLS de quien las llama: evitarlas, o filtrar por organización dentro.
+- Las funciones `SECURITY DEFINER` corren como su dueño. Si el dueño es un superusuario o tiene `BYPASSRLS` (lo normal cuando las crea una migración), se saltan RLS: asignarles un dueño sin `BYPASSRLS` y fijar su `search_path`. Con `force row level security`, un dueño normal sigue filtrado.
 - Las vistas materializadas no tienen RLS: incluir `tenant_id` y exponerlas solo a través de una vista filtrada.
 
 ## Conexiones

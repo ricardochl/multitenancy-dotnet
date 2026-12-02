@@ -25,20 +25,26 @@ app.UseAuthentication();
 app.UseMultiTenancy();      // siempre después de UseAuthentication
 app.UseAuthorization();
 app.MapTenantContext();     // GET /me/context
-app.MapHealthChecks("/health"); // incluye "tenant-catalog": Unhealthy hasta cargar el catálogo
+app.MapTenantHealthChecks();  // /health/live: el proceso está vivo · /health/ready: ya conoce a sus organizaciones
 ```
 
 En la API central, además, el endpoint que leen los ambientes de nivel 3:
 
 ```csharp
-app.MapCatalogEndpoint().RequireAuthorization("deployments");   // GET /catalog, /catalog/version
+app.MapCatalogEndpoint();   // GET /catalog, /catalog/version
 ```
+
+Ya viene protegido: solo entra una **credencial de despliegue** (claim `cell_id`, alcance `catalog:read` y sin `tenant_id`). Un token de usuario nunca entra. Para exigir más (por ejemplo, una IP), se agrega `.RequireAuthorization("mi-politica")`; para usar otra política en lugar de la de la librería, `MapCatalogEndpoint(policy: "mi-politica")`.
 
 Y, para sincronizar el catálogo sin esperar al siguiente refresco (útil con intervalos largos, como el diario del nivel 3):
 
 ```csharp
-app.MapCatalogSync().RequireAuthorization("operators");          // POST /catalog/sync[?force=true]
+app.MapCatalogSync();   // POST /catalog/sync[?force=true]
 ```
+
+También viene protegido: solo un **operador** (alcance `catalog:sync`, sin `tenant_id`). Responde 503 si la fuente del catálogo no contesta, para que quien lo llame sepa que el despliegue no se actualizó.
+
+Los dos chequeos de salud responden preguntas distintas. `/health/live` no revisa nada: es para el *liveness* del orquestador. `/health/ready` revisa que el catálogo esté cargado: es para el balanceador. Si el catálogo se usara como *liveness*, una caída de la central haría que el orquestador reinicie en bucle las instancias que no tienen copia local.
 
 ## 3. Configurar
 
@@ -50,6 +56,8 @@ app.MapCatalogSync().RequireAuthorization("operators");          // POST /catalo
     "CellId": "central",
     "RefreshIntervalSeconds": 10,
     "ApplyPostgresSession": true,
+    "MaxTokenLifetimeMinutes": 0,
+    "TenantIdRange": { "From": 8000, "To": 8999 },
     "Claims": { "TenantId": "tenant_id", "UserId": "sub", "BranchId": "branch_id" }
   },
   "ConnectionStrings": {

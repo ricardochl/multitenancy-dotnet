@@ -144,7 +144,14 @@ private async fetchContext(): Promise<TenantContext> {
 }
 ```
 
-Lo ideal es que el login ya devuelva la `apiUrl` (descubrimiento por correo) y la app la use desde el inicio. El 421 es la red de seguridad.
+Cada despliegue acepta solo los tokens emitidos para él. Al cambiar de API, la app pide al login un token para el nuevo despliegue antes de reintentar (el ejemplo lo hace con `auth.reissueFor(apiUrl)`):
+
+```ts
+this.api.use(e.error.apiUrl);
+await this.auth.reissueFor(e.error.apiUrl);   // token con la audiencia del nuevo despliegue
+```
+
+Lo ideal es que el login ya devuelva la `apiUrl` y un token con la audiencia correcta (descubrimiento por correo), y la app los use desde el inicio. El 421 es la red de seguridad.
 
 ## 7. Cambiar de organización
 
@@ -174,6 +181,7 @@ flags.clear();
 
 | Respuesta | Significado | Qué hacer en la app |
 | --- | --- | --- |
+| 401 | Token vencido, o con una vida mayor a la que acepta el despliegue | Renovar el token o volver a iniciar sesión |
 | 403 | Organización desconocida o suspendida | Cerrar sesión y mostrar un mensaje |
 | 421 | La organización vive en otra API | Cambiar a la `apiUrl` de la respuesta y reintentar (paso 6) |
 | 423 | Organización en migración: solo lectura | Avisar que por unos minutos no se puede guardar; las consultas siguen |
