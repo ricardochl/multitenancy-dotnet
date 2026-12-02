@@ -40,6 +40,8 @@ create policy tenant_isolation on sales
 
 `sec.current_tenant()` lee `app.tenant_id`, que la librería fija en cada conexión. Sin ese valor, RLS no devuelve filas.
 
+Para aplicarla a muchas tablas, activarla por grupos y verificar que no falte ninguna, ver [rls.md](rls.md).
+
 Roles:
 - `app_business`: el de las APIs. **Sin `BYPASSRLS` y sin ser dueño de las tablas**: RLS no aplica al dueño ni a un rol con `BYPASSRLS`.
 - Las migraciones corren con el rol dueño.
