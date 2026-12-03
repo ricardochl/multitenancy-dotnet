@@ -57,3 +57,18 @@ Las APIs lo ven en el siguiente refresco del catálogo. Si algo falla antes del 
 - Una petición de esa organización abre la base nueva (los logs llevan `DatabaseId`).
 - `select count(*) from sales` en la base nueva coincide con lo copiado.
 - La organización no aparece en la base compartida tras el paso 5.
+
+## Conexión a la base de datos
+
+Cada base dedicada tiene **su propia cuenta de servicio**, con contraseña propia: si una se filtra, solo queda expuesta esa base.
+
+1. **Crea el rol al crear la base**, el mismo `app_business` de la compartida: `select`, `insert`, `update` y `delete` en las tablas de negocio, sin `BYPASSRLS` y sin ser dueño. El dueño del esquema es el rol de migraciones (`yalo_migrator`).
+2. **Guarda la contraseña en el gestor de secretos de Yalo**, un secreto por base (por ejemplo `yalo/prod/business-7001`), nunca en el archivo de configuración ni en el catálogo.
+3. **Exponla a la API** como `ConnectionStrings:BusinessDedicated7001`. La librería lee la configuración en cada conexión, así que con un proveedor que recargue (por ejemplo, el de AWS Secrets Manager) una base nueva no exige reiniciar la API. Rotar la contraseña es cambiar el secreto.
+4. **Registra el nombre** en `catalog.databases` (`write_connection_name`, y `read_connection_name` si hay réplica). El catálogo guarda el nombre, no la contraseña.
+
+Con muchas bases dedicadas:
+
+- **Pools:** Npgsql abre un pool por cadena. Usa un `Maximum Pool Size` pequeño por base y revisa que la suma de bases por instancias de API no pase el límite de conexiones de la instancia de base de datos.
+- La cadena no puede usar `Multiplexing` ni `No Reset On Close` (la librería la rechaza), y PgBouncer en modo transacción no está permitido. Si usas RDS Proxy, pruébalo antes. Ver [security.md](../security.md).
+- Sin contraseñas almacenadas: la autenticación IAM de Aurora evita guardarlas y rotarlas, pero la librería todavía no la trae integrada; se agrega con tu propia implementación de `IConnectionStringProvider`. Ver [auth.md](../auth.md).

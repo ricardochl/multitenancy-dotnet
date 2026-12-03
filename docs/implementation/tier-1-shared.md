@@ -81,3 +81,18 @@ app.MapTenantIdLeases();       // reservas de ids (niveles 3 y 4)
 - Crear la organización sin el allocator: la base lo rechaza (id nulo, porque la columna no tiene identity). Es lo esperado.
 - Dejar `start 10000` sin revisar: si ya hay ids mayores, `next_tenant_id()` los salta, pero conviene arrancar por encima.
 - Usar una cadena de conexión con permisos de dueño: RLS no se aplicaría igual de estricto. Usa `app_business`.
+
+## Conexión a la base de datos
+
+La API usa **tres cuentas de servicio distintas**, cada una con lo mínimo que necesita:
+
+| Cuenta (rol de base) | Base | Permisos | Cadena (`ConnectionStrings:`) |
+| --- | --- | --- | --- |
+| `app_business` | Negocio compartida | `select`, `insert`, `update`, `delete` en las tablas de negocio. Sin `BYPASSRLS` y sin ser dueño | `BusinessShared` |
+| `catalog_reader` | Catálogo | Solo lectura | `Catalog` |
+| `catalog_allocator` | Catálogo | Solo pedir ids (`next_tenant_id`, `lease_tenant_ids`) | `CatalogAllocator` |
+
+- **Las contraseñas viven en el gestor de secretos de Yalo** (en AWS, Secrets Manager), nunca en el archivo de configuración ni en el catálogo. Se cargan a la API como `ConnectionStrings:<nombre>`. Rotar una contraseña es cambiar el secreto: el catálogo no se toca.
+- El rol de migraciones (`yalo_migrator`) es otro y solo lo usa el pipeline; la API no puede cambiar el esquema.
+- **Pool:** Npgsql mantiene un pool por cadena. Define `Maximum Pool Size` según las instancias de API que tengas, para que la suma no pase el límite de conexiones de la base. La cadena no puede usar `Multiplexing` ni `No Reset On Close`, y no se debe poner PgBouncer en modo transacción delante de la base (ver [security.md](../security.md)).
+- Sin contraseñas almacenadas: la autenticación IAM de Aurora es una opción recomendada en AWS. Ver [auth.md](../auth.md).

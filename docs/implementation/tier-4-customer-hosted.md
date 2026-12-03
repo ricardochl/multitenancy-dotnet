@@ -108,3 +108,14 @@ La base es del cliente. Si alguien inserta a mano una organización con un id ya
 - Entregar el despliegue sin cargar la reserva: la primera alta falla con `TenantIdPoolExhaustedException`.
 - No registrar la celda y la reserva en la central antes de entregar: los ids no quedan garantizados.
 - Dejar que la tabla de organizaciones genere ids sola (con identity o `serial`): se saltaría la reserva y podría repetir ids.
+
+## Conexión a la base de datos
+
+Este nivel es del cliente: **Yalo no conoce ninguna credencial de su base**.
+
+- **Quién las crea:** el cliente (su DBA o su equipo de infraestructura). **Dónde viven:** en su propio gestor de secretos, y las carga a la API como `ConnectionStrings:BusinessCustomerHosted`.
+- **Cuenta de negocio:** `app_business`, sin `BYPASSRLS` y sin ser dueño de las tablas, creada al aplicar `db/business/*.sql`. Las mismas funciones de la reserva de ids (`sec.take_tenant_id` y compañía) se le otorgan a ese rol; si usas otra cuenta para `IdAllocator:PoolConnectionName`, debe tener esos permisos.
+- **Migraciones:** el cliente aplica los scripts de la versión que se le entrega con un rol dueño del esquema, distinto de `app_business`. La API no debe poder cambiar el esquema.
+- **No hay cuenta de catálogo:** el catálogo es la configuración local. La única credencial hacia Yalo es la de renovar la reserva de ids (`MultiTenancy__CentralApi__AccessToken`, scope `catalog:allocate`, sin `tenant_id`), y es opcional. No lleva contraseñas de base.
+- **Pool:** un pool por cadena de conexión. Ajusta `Maximum Pool Size` a las instancias de la API del cliente. Sin `Multiplexing` ni `No Reset On Close`, y sin PgBouncer en modo transacción. Ver [security.md](../security.md).
+- Si el cliente usa Aurora, la autenticación IAM evita guardar contraseñas; se integra con su propia implementación de `IConnectionStringProvider`. Ver [auth.md](../auth.md).

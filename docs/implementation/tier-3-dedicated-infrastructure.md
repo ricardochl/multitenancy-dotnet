@@ -78,3 +78,14 @@ app.MapCatalogSync();     // POST /catalog/sync, solo operadores (scope catalog:
 - Credencial de despliegue sin el scope `catalog:allocate`: el catálogo se descarga pero crear organizaciones falla con 403.
 - `SnapshotPath` en un disco efímero: la copia se pierde al reiniciar.
 - Mantener `TenantIdRange` de un bloque anterior: con fuente `CentralApi` ya no se aplica; quítalo para no confundir.
+
+## Conexión a la base de datos
+
+Este despliegue vive en una infraestructura aparte, así que **tiene sus propias cuentas y sus propios secretos**, separados de los de la central:
+
+- **Quién las crea:** Yalo, con el Terraform del ambiente. **Dónde viven:** en el gestor de secretos de la cuenta del cliente (por ejemplo, Secrets Manager de esa cuenta de AWS). La central no conoce estas contraseñas, ni ellos las de la central.
+- **Cuenta de negocio:** `app_business`, sin `BYPASSRLS` y sin ser dueño de las tablas, una por base. Se carga como `ConnectionStrings:BusinessTier3` (el nombre que registra el catálogo central en `catalog.databases`). Si hay más de una base en la celda, una cuenta y un secreto por base.
+- **No hay cuenta de catálogo:** el despliegue no lee la base de catálogo. Descarga su parte por el endpoint de la central con la **credencial de despliegue** (token con `cell_id` y los scopes `catalog:read catalog:allocate`), guardada también en el gestor de secretos como `MultiTenancy__CentralApi__AccessToken`. Esa credencial no contiene contraseñas de base; si se compromete, se emite otra y se revoca la anterior.
+- **Migraciones:** las aplica el rol `yalo_migrator` desde el pipeline de Yalo; la API no puede cambiar el esquema.
+- **Pool:** un pool por cadena de conexión. Ajusta `Maximum Pool Size` a las instancias de la celda. Sin `Multiplexing` ni `No Reset On Close`, y sin PgBouncer en modo transacción. Ver [security.md](../security.md).
+- Cada ambiente usa los mismos nombres de conexión con sus propias credenciales; rotar una contraseña no toca el catálogo ni la central. Ver [auth.md](../auth.md).
