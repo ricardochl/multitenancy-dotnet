@@ -59,7 +59,7 @@ app.MapTenantIdLeases();       // reservas de ids (niveles 3 y 4)
 
 ## 4. Dar de alta una organización
 
-1. **Pide el id** con `ITenantIdAllocator.NextAsync()` y créala con ese id explícito (la columna es `GENERATED ALWAYS`).
+1. **Pide el id** con `ITenantIdAllocator.NextAsync()` y créala con ese id explícito (la columna no tiene identity).
 2. **Regístrala en el catálogo:**
 
    ```sql
@@ -78,6 +78,6 @@ app.MapTenantIdLeases();       // reservas de ids (niveles 3 y 4)
 
 ## Errores comunes
 
-- Crear la organización sin el allocator: la base lo rechaza (`GENERATED ALWAYS`). Es lo esperado.
+- Crear la organización sin el allocator: la base lo rechaza (id nulo, porque la columna no tiene identity). Es lo esperado.
 - Dejar `start 10000` sin revisar: si ya hay ids mayores, `next_tenant_id()` los salta, pero conviene arrancar por encima.
 - Usar una cadena de conexión con permisos de dueño: RLS no se aplicaría igual de estricto. Usa `app_business`.

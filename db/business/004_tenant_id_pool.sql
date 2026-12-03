@@ -2,7 +2,7 @@
 -- A customer-hosted deployment creates organizations without asking Yalo each time. The catalog gave its
 -- cell a LEASE: a pack of IDs that nobody else can use. They live here, and creating an organization takes
 -- the next one. The application never lets the identity column of the organizations table generate an ID
--- (declare it GENERATED ALWAYS: an insert that skips the pool then fails instead of making a duplicate).
+-- (drop the identity: an insert that skips the pool then fails on a null ID instead of making a duplicate).
 --
 -- The table is in schema sec and has no tenant_id column: it belongs to the deployment, not to a tenant.
 

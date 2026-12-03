@@ -95,7 +95,7 @@ Para Yalo, el primer paso es correr `sec.definer_gaps` en la base actual: dice c
 
 ### 12 · IDs de organización
 
-Un `tenant_id` identifica a una sola organización en cualquier nivel. Todos los ids salen de una secuencia en el catálogo central (`catalog.next_tenant_id()`); el nivel 3 los pide a la central y el nivel 4 usa una reserva prestada por adelantado. La columna del id es `GENERATED ALWAYS`, así que un insert que se salte el allocator falla. Detalle, límites y qué no se puede garantizar en el nivel 4: [organization-ids.md](organization-ids.md).
+Un `tenant_id` identifica a una sola organización en cualquier nivel. Todos los ids salen de una secuencia en el catálogo central (`catalog.next_tenant_id()`); el nivel 3 los pide a la central y el nivel 4 usa una reserva prestada por adelantado. La columna del id no tiene identity, así que un insert que se salte el allocator falla. Detalle, límites y qué no se puede garantizar en el nivel 4: [organization-ids.md](organization-ids.md).
 
 - **Catálogo:** `catalog.tenant_id_leases` registra a qué celda se prestó cada id. Un id reservado (`tenant_id_ranges`) o prestado a una celda no se puede crear en otra (probado en `db/tests/catalog_ranges.sql` y `catalog_allocation.sql`).
 - **Rol `catalog_allocator`:** solo puede pedir ids; no lee ni cambia nada más del catálogo.
@@ -127,7 +127,7 @@ La librería no puede resolver esto. Se cierra en la API actual de Yalo, y hasta
 - [ ] `/dev/*` y `Sample:DevTokens` no existen fuera del ejemplo.
 - [ ] CORS con los orígenes reales del frontend.
 - [ ] `select * from sec.security_gaps` devuelve 0 filas en cada base de negocio (`db/tests/run.sh` en el pipeline y un chequeo periódico en producción).
-- [ ] La secuencia `catalog.tenant_id_seq` arranca por encima del mayor id en uso, y la columna del id de organizaciones es `GENERATED ALWAYS`.
+- [ ] La secuencia `catalog.tenant_id_seq` arranca por encima del mayor id en uso, y la columna del id de organizaciones no tiene identity (`ValueGeneratedNever()` en EF Core).
 - [ ] Cada cliente de nivel 4 tiene su celda y su reserva de ids registradas en la central **antes** de entregarle el despliegue.
 - [ ] `app_business` sin `BYPASSRLS` y sin ser dueño de nada.
 

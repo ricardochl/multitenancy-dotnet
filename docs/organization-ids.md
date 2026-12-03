@@ -42,7 +42,7 @@ var id = await allocator.NextAsync(ct);
 var organizacion = new Organizacion { Id = id, /* ... */ };
 ```
 
-La columna del id debe ser `GENERATED ALWAYS AS IDENTITY`: un insert que se salte el allocator **falla**, en lugar de crear un id repetido.
+La columna del id debe quedar **sin identity** (`alter table ... alter column ... drop identity`; en EF Core, `ValueGeneratedNever()`): así un insert que se salte el allocator **falla** por id nulo, en lugar de crear un id repetido. No sirve `GENERATED ALWAYS`: EF Core no puede insertar un valor explícito en esa columna.
 
 ## El nivel 4: reservas
 
