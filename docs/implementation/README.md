@@ -9,14 +9,14 @@ Una guía por nivel, en el orden en que se despliega cada uno. En todos corre el
 | 3 | [Infraestructura dedicada](tier-3-dedicated-infrastructure.md) | `CentralApi` | `CentralApi` |
 | 4 | [Infraestructura del cliente](tier-4-customer-hosted.md) | `Configuration` | `LocalPool` |
 
-Antes de empezar: [IDs de organización](../organization-ids.md) y [Seguridad](../seguridad.md).
+Antes de empezar: [IDs de organización](../organization-ids.md) y [Seguridad](../security.md).
 
 ## Lo que es igual en todos los niveles
 
-- `AddMultiTenancy`, `UseMultiTenancy` y `MapTenantContext` (ver [Uso en una API](../uso-en-una-api.md)).
+- `AddMultiTenancy`, `UseMultiTenancy` y `MapTenantContext` (ver [Uso en una API](../api-usage.md)).
 - Esquema de la base de negocio: `db/business/*.sql`, con RLS y `app_business` sin `BYPASSRLS`.
 - Cada despliegue acepta solo tokens emitidos para su audiencia, y `MaxTokenLifetimeMinutes` limita la vida del token.
-- `/health/live` y `/health/ready` (ver [Seguridad](../seguridad.md)).
+- `/health/live` y `/health/ready` (ver [Seguridad](../security.md)).
 - Crear una organización pide el id a `ITenantIdAllocator`; nunca lo genera la base.
 
 ## Lo que cambia

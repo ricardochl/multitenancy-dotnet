@@ -13,7 +13,7 @@ En la base de catálogo, junto a las organizaciones:
 
 Cada cambio sube `catalog.version` y queda en `catalog.audit_log` con quién lo hizo. Las APIs toman el cambio en `RefreshIntervalSeconds` o menos.
 
-En el nivel 4, los flags se definen en la configuración (ver [niveles.md](niveles.md)).
+En el nivel 4, los flags se definen en la configuración (ver [tiers.md](tiers.md)).
 
 ## Cómo se evalúa
 

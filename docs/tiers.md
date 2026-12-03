@@ -38,7 +38,7 @@ Un cliente grande, por ejemplo un grupo con varios negocios y muchas sucursales,
 
 Por dentro funciona como un nivel 1 propio del cliente: cada negocio del grupo es una organización y RLS los separa.
 
-La fuente de verdad del catálogo es la **central**: ahí se suspende una organización o se enciende un flag. La API del ambiente lee de la central solo lo de su celda y guarda una copia local para seguir funcionando si la central no responde. Ver [niveles-y-catalogo.md](niveles-y-catalogo.md).
+La fuente de verdad del catálogo es la **central**: ahí se suspende una organización o se enciende un flag. La API del ambiente lee de la central solo lo de su celda y guarda una copia local para seguir funcionando si la central no responde. Ver [tiers-and-catalog.md](tiers-and-catalog.md).
 
 ## Nivel 4 · Operado por el cliente
 

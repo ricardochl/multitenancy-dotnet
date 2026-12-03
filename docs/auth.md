@@ -54,7 +54,7 @@ Cuando la API central responde 421 a una organización de otro despliegue, la ap
 
 ### Vida corta
 
-Un JWT no se puede revocar. Mientras viva, la firma es válida; lo que lo corta es que la organización esté suspendida en el catálogo. Para acotar la ventana, el login emite tokens de 60 minutos o menos con renovación, y la API lo exige con `MultiTenancy:MaxTokenLifetimeMinutes`. Ver [seguridad.md](seguridad.md).
+Un JWT no se puede revocar. Mientras viva, la firma es válida; lo que lo corta es que la organización esté suspendida en el catálogo. Para acotar la ventana, el login emite tokens de 60 minutos o menos con renovación, y la API lo exige con `MultiTenancy:MaxTokenLifetimeMinutes`. Ver [security.md](security.md).
 
 ### Qué hace la librería con el token
 
@@ -178,7 +178,7 @@ select set_config('app.tenant_id', '5617', false),
 - `app.tenant_id` lo usa RLS: sin ese valor, la base no devuelve filas.
 - `app.user_id` lo usa la auditoría.
 - Se fija en **cada** apertura, también en vacío cuando no hay organización, para que una conexión reutilizada del pool nunca herede la organización de otro request.
-- Es un valor de **sesión**, así que la conexión física no se puede compartir entre requests sin reiniciarse. La librería rechaza `Multiplexing=true` y `No Reset On Close=true` en la cadena de conexión, y no se debe poner PgBouncer en modo *transaction* delante de la base. Ver [seguridad.md](seguridad.md).
+- Es un valor de **sesión**, así que la conexión física no se puede compartir entre requests sin reiniciarse. La librería rechaza `Multiplexing=true` y `No Reset On Close=true` en la cadena de conexión, y no se debe poner PgBouncer en modo *transaction* delante de la base. Ver [security.md](security.md).
 
 ### Sin contraseña: autenticación IAM (recomendado en AWS)
 

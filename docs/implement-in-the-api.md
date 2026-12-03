@@ -1,6 +1,6 @@
 # Implementar en una API existente
 
-Guía paso a paso para adoptar la librería en una API ASP.NET Core que ya está en producción. Cada paso se despliega por separado y se puede revertir. La referencia de cada pieza está en [uso-en-una-api.md](uso-en-una-api.md).
+Guía paso a paso para adoptar la librería en una API ASP.NET Core que ya está en producción. Cada paso se despliega por separado y se puede revertir. La referencia de cada pieza está en [api-usage.md](api-usage.md).
 
 ## Resumen
 
@@ -210,4 +210,4 @@ La última capa. Se hace después de los pasos anteriores, porque RLS deja sin d
 - [ ] La autenticación valida emisor, audiencia y vigencia.
 - [ ] `select * from sec.security_gaps` devuelve 0 filas en cada base de negocio (incluye funciones `SECURITY DEFINER`, vistas, llaves foráneas y dueños).
 
-Ver [seguridad.md](seguridad.md) para la lista completa.
+Ver [security.md](security.md) para la lista completa.

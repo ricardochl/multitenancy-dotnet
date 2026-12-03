@@ -71,7 +71,7 @@ Los dos chequeos de salud responden preguntas distintas. `/health/live` no revis
 - Hay una cadena por cada nombre que aparece en `catalog.databases` (`write_connection_name` y `read_connection_name`). En producción van en el gestor de secretos, no en `appsettings.json`.
 - Si el token de tu sistema usa otros nombres de claim (por ejemplo `CodOrganizacion`), se cambian en `Claims`.
 - `CellId` es la celda que atiende este despliegue. Las organizaciones de otra celda reciben 421 con su `apiUrl`.
-- Para los niveles 3 y 4, ver la configuración de cada uno en [niveles-y-catalogo.md](niveles-y-catalogo.md).
+- Para los niveles 3 y 4, ver la configuración de cada uno en [tiers-and-catalog.md](tiers-and-catalog.md).
 
 ## 4. Usar
 
@@ -148,4 +148,4 @@ En controladores, `[UsePrimary]` y `[UseReadReplica]` como atributos de clase o 
 3. Nadie consulta las tablas del catálogo directo: solo `ITenantCatalog`.
 4. Los flags se evalúan en el backend con `IFeatureFlags`. El frontend solo lee `/me/context`.
 5. Un trabajo fuera del request captura la organización y abre su propio scope con `ITenantScopeFactory`. Nunca reutiliza el DbContext del request.
-6. Toda tabla de negocio nueva lleva `tenant_id NOT NULL`, índice que empiece por `tenant_id` y política RLS (ver [base-de-datos.md](base-de-datos.md)).
+6. Toda tabla de negocio nueva lleva `tenant_id NOT NULL`, índice que empiece por `tenant_id` y política RLS (ver [database.md](database.md)).

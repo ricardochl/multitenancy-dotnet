@@ -22,7 +22,7 @@ Todo sin consultar una base por request: el catálogo vive en memoria y se refre
 | 3 · Infraestructura dedicada | API y bases propias | Nosotros |
 | 4 · Operado por el cliente | Igual que el 3, en la infraestructura del cliente | El cliente |
 
-Ver [docs/niveles.md](docs/niveles.md) y [docs/niveles-y-catalogo.md](docs/niveles-y-catalogo.md).
+Ver [docs/tiers.md](docs/tiers.md) y [docs/tiers-and-catalog.md](docs/tiers-and-catalog.md).
 
 ## Uso rápido
 
@@ -55,21 +55,21 @@ docs/                     documentación
 
 ## Documentación
 
-- [Arquitectura](docs/arquitectura.md)
-- [Niveles de aislamiento](docs/niveles.md)
-- [Cómo usa cada nivel la librería y el catálogo central](docs/niveles-y-catalogo.md)
-- [Uso en una API](docs/uso-en-una-api.md)
+- [Arquitectura](docs/architecture.md)
+- [Niveles de aislamiento](docs/tiers.md)
+- [Cómo usa cada nivel la librería y el catálogo central](docs/tiers-and-catalog.md)
+- [Uso en una API](docs/api-usage.md)
 - [IDs de organización](docs/organization-ids.md): cómo se garantiza que no se repitan en ningún nivel
 - [Implementación por nivel](docs/implementation/README.md): una guía para cada nivel
-- [Seguridad](docs/seguridad.md): qué protege, hallazgos de la revisión y lista de verificación
-- [Implementar en una API existente](docs/implementar-en-la-api.md)
-- [Implementar en un frontend existente](docs/implementar-en-el-frontend.md)
+- [Seguridad](docs/security.md): qué protege, hallazgos de la revisión y lista de verificación
+- [Implementar en una API existente](docs/implement-in-the-api.md)
+- [Implementar en un frontend existente](docs/implement-in-the-frontend.md)
 - [Autenticación y accesos](docs/auth.md)
 - [Feature flags](docs/feature-flags.md)
-- [Base de datos](docs/base-de-datos.md)
+- [Base de datos](docs/database.md)
 - [Row-level security (RLS)](docs/rls.md)
 - [Frontend](docs/frontend.md)
-- [Ejecutar el ejemplo](docs/ejecutar-el-ejemplo.md)
+- [Ejecutar el ejemplo](docs/run-the-sample.md)
 
 ## Ejecutar
 
@@ -80,7 +80,7 @@ cd samples/Api && dotnet run
 cd samples/web && npm install && npx ng serve
 ```
 
-Detalles en [docs/ejecutar-el-ejemplo.md](docs/ejecutar-el-ejemplo.md).
+Detalles en [docs/run-the-sample.md](docs/run-the-sample.md).
 
 ## Autor
 
