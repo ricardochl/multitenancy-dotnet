@@ -15,7 +15,8 @@ Los scripts están numerados y se aplican una sola vez, en orden (por ejemplo, c
 | `catalog.databases` | Cada base de negocio y el **nombre** de su cadena de conexión de escritura y de lectura. Nunca contraseñas. |
 | `catalog.tenants` | Cada organización: nombre, nivel (1 a 4), estado (`active`, `migrating`, `suspended`), base y plan. |
 | `catalog.feature_flags`, `catalog.feature_flag_overrides` | Ver [feature-flags.md](feature-flags.md). |
-| `catalog.tenant_id_ranges` | IDs de organización reservados para cada celda. Los rangos no se solapan, y un ID reservado para una celda no puede crearse en otra. Ver [seguridad.md](seguridad.md). |
+| `catalog.tenant_id_seq`, `catalog.tenant_id_leases` | La secuencia de la que salen todos los ids de organización y las reservas de ids prestadas a cada celda (nivel 4). Ver [ids-de-organizacion.md](ids-de-organizacion.md). |
+| `catalog.tenant_id_ranges` | Bloques de ids reservados a mano para una celda (opcional). Los rangos no se solapan, y un ID reservado no puede crearse en otra celda. |
 | `catalog.version` | Número que sube con cada cambio. Las APIs lo revisan para saber si recargar. |
 | `catalog.audit_log` | Quién cambió qué, antes y después. Lo llena un trigger; quién se toma de `app.user_id`. |
 

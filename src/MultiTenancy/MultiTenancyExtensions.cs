@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
@@ -43,6 +44,9 @@ public static class MultiTenancyExtensions
             auth.AddPolicy(MultiTenancyPolicies.CatalogSync, p => p
                 .RequireAuthenticatedUser()
                 .RequireAssertion(c => PolicyRules.IsOperator(c.User, o)));
+            auth.AddPolicy(MultiTenancyPolicies.CatalogAllocator, p => p
+                .RequireAuthenticatedUser()
+                .RequireAssertion(c => PolicyRules.IsAllocator(c.User, o)));
         });
 
         services.AddHttpContextAccessor();
@@ -168,6 +172,96 @@ public static class MultiTenancyExtensions
                     statusCode: StatusCodes.Status503ServiceUnavailable);
         })
         .RequireAuthorization(policy ?? MultiTenancyPolicies.CatalogSync);
+
+    /// <summary>
+    /// Central side of tiers 3 and 4: POST {pattern}?count=n leases n tenant IDs to the cell of the caller
+    /// and returns them. Tier 3 asks for one each time it creates an organization; tier 4 asks for a pack
+    /// when its pool runs low. The cell comes from the token, never from the URL.
+    /// Needs <see cref="AddTenantIdLeaseIssuer"/>. Protected by <see cref="MultiTenancyPolicies.CatalogAllocator"/>
+    /// by default: a deployment credential with the catalog:allocate scope and no tenant.
+    /// </summary>
+    public static RouteHandlerBuilder MapTenantIdLeases(
+        this IEndpointRouteBuilder app, string pattern = "/catalog/tenant-ids", string? policy = null) =>
+        app.MapPost(pattern, async (HttpContext http, int? count, IOptions<MultiTenancyOptions> o, ILeaseIssuer issuer, CancellationToken ct) =>
+        {
+            var cell = CellOf(http, o.Value);
+            if (cell is null) return Results.Problem("The token has no cell.", statusCode: StatusCodes.Status403Forbidden);
+            var n = count ?? 1;
+            if (n < 1 || n > o.Value.IdAllocator.MaxLeaseSize)
+                return Results.Problem($"count must be between 1 and {o.Value.IdAllocator.MaxLeaseSize}.", statusCode: StatusCodes.Status400BadRequest);
+            try
+            {
+                return Results.Ok(new LeaseResponse(await issuer.LeaseAsync(cell, n, ct)));
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.RaiseException)
+            {
+                return Results.Problem(ex.MessageText, statusCode: StatusCodes.Status400BadRequest);
+            }
+        })
+        .RequireAuthorization(policy ?? MultiTenancyPolicies.CatalogAllocator);
+
+    /// <summary>
+    /// Registers the allocator of new organization IDs for the configured <see cref="IdAllocatorOptions.Mode"/>
+    /// (MultiTenancy:IdAllocator). Call it after <see cref="AddMultiTenancy"/>. Creating an organization asks
+    /// <see cref="ITenantIdAllocator"/> for the ID and inserts it.
+    /// </summary>
+    public static IServiceCollection AddTenantIdAllocation(this IServiceCollection services, IConfiguration configuration)
+    {
+        var o = configuration.GetSection("MultiTenancy").Get<MultiTenancyOptions>() ?? new MultiTenancyOptions();
+        var ids = o.IdAllocator;
+
+        switch (ids.Mode)
+        {
+            case IdAllocationMode.CatalogSequence:
+                services.AddSingleton(_ => NpgsqlDataSource.Create(Connection(configuration, ids.CatalogAllocatorConnectionName)));
+                services.AddSingleton<ITenantIdAllocator>(sp => new CatalogSequenceTenantIdAllocator(sp.GetRequiredService<NpgsqlDataSource>()));
+                break;
+
+            case IdAllocationMode.CentralApi:
+                services.AddHttpClient(nameof(CentralApiTenantIdAllocator), c => c.Timeout = TimeSpan.FromSeconds(o.CentralApi.TimeoutSeconds));
+                services.AddSingleton<ITenantIdAllocator>(sp => new CentralApiTenantIdAllocator(
+                    sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(CentralApiTenantIdAllocator)),
+                    sp.GetRequiredService<IOptions<MultiTenancyOptions>>().Value.CentralApi));
+                break;
+
+            case IdAllocationMode.LocalPool:
+                services.AddSingleton(_ => NpgsqlDataSource.Create(Connection(configuration, ids.PoolConnectionName)));
+                services.AddSingleton<ITenantIdAllocator>(sp => new LocalPoolTenantIdAllocator(sp.GetRequiredService<NpgsqlDataSource>()));
+                // Without a central API URL the pool is not renewed by itself: Yalo loads new IDs by hand.
+                if (!string.IsNullOrWhiteSpace(o.CentralApi.Url))
+                {
+                    services.AddHttpClient(nameof(TenantIdPoolRefillService), c => c.Timeout = TimeSpan.FromSeconds(o.CentralApi.TimeoutSeconds));
+                    services.AddHostedService(sp => new TenantIdPoolRefillService(
+                        sp.GetRequiredService<NpgsqlDataSource>(),
+                        sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(TenantIdPoolRefillService)),
+                        sp.GetRequiredService<IOptions<MultiTenancyOptions>>(),
+                        sp.GetRequiredService<ILogger<TenantIdPoolRefillService>>()));
+                }
+                services.AddHealthChecks().Add(new HealthCheckRegistration(
+                    "tenant-id-pool",
+                    sp => new TenantIdPoolHealthCheck(sp.GetRequiredService<NpgsqlDataSource>(), sp.GetRequiredService<IOptions<MultiTenancyOptions>>()),
+                    failureStatus: null,
+                    tags: ["ids"]));
+                break;
+
+            default:
+                throw new InvalidOperationException($"Unknown IdAllocator mode '{ids.Mode}'.");
+        }
+        return services;
+    }
+
+    /// <summary>Central only: lets <see cref="MapTenantIdLeases"/> issue leases (connection string with the catalog_allocator role).</summary>
+    public static IServiceCollection AddTenantIdLeaseIssuer(this IServiceCollection services, IConfiguration configuration)
+    {
+        var name = configuration.GetSection("MultiTenancy:IdAllocator").Get<IdAllocatorOptions>()?.CatalogAllocatorConnectionName
+                   ?? new IdAllocatorOptions().CatalogAllocatorConnectionName;
+        services.AddSingleton<ILeaseIssuer>(_ => new CatalogLeaseIssuer(NpgsqlDataSource.Create(Connection(configuration, name))));
+        return services;
+    }
+
+    private static string Connection(IConfiguration configuration, string name) =>
+        configuration.GetConnectionString(name)
+        ?? throw new InvalidOperationException($"Missing ConnectionStrings:{name}.");
 
     private static string? CellOf(HttpContext http, MultiTenancyOptions o)
     {

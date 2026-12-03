@@ -57,7 +57,7 @@ Los dos chequeos de salud responden preguntas distintas. `/health/live` no revis
     "RefreshIntervalSeconds": 10,
     "ApplyPostgresSession": true,
     "MaxTokenLifetimeMinutes": 0,
-    "TenantIdRange": { "From": 8000, "To": 8999 },
+    "IdAllocator": { "Mode": "CatalogSequence" },
     "Claims": { "TenantId": "tenant_id", "UserId": "sub", "BranchId": "branch_id" }
   },
   "ConnectionStrings": {

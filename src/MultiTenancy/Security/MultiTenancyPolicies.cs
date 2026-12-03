@@ -10,6 +10,9 @@ public static class MultiTenancyPolicies
 
     /// <summary>Operator that may force a catalog sync.</summary>
     public const string CatalogSync = "multitenancy.catalog-sync";
+
+    /// <summary>Deployment credential that may lease tenant IDs for its cell.</summary>
+    public const string CatalogAllocator = "multitenancy.catalog-allocator";
 }
 
 internal static class PolicyRules
@@ -18,6 +21,11 @@ internal static class PolicyRules
         !string.IsNullOrWhiteSpace(user.FindFirstValue(o.Endpoints.CellClaim))
         && !HasTenant(user, o)
         && HasScope(user, o.Endpoints.ScopeClaim, o.Endpoints.CatalogReadScope);
+
+    public static bool IsAllocator(ClaimsPrincipal user, MultiTenancyOptions o) =>
+        !string.IsNullOrWhiteSpace(user.FindFirstValue(o.Endpoints.CellClaim))
+        && !HasTenant(user, o)
+        && HasScope(user, o.Endpoints.ScopeClaim, o.Endpoints.CatalogAllocateScope);
 
     public static bool IsOperator(ClaimsPrincipal user, MultiTenancyOptions o) =>
         !HasTenant(user, o)

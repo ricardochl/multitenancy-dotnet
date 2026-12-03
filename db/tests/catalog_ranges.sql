@@ -33,10 +33,9 @@ insert into catalog.tenants (tenant_id, name, tier, database_id, plan) values (8
 -- an ID reserved for customer A cannot live in another cell
 select pg_temp.expect_error($$insert into catalog.tenants (tenant_id, name, tier, database_id, plan) values (8002, 'x', 1, 'shared', 'pro')$$, 'reserved for another cell');
 select pg_temp.expect_error($$insert into catalog.tenants (tenant_id, name, tier, database_id, plan) values (8003, 'x', 4, 'b_main', 'pro')$$, 'reserved for another cell');
--- a cell with ranges cannot hold IDs outside them
-select pg_temp.expect_error($$insert into catalog.tenants (tenant_id, name, tier, database_id, plan) values (5700, 'x', 4, 'a_main', 'pro')$$, 'outside the ranges reserved');
--- moving a tenant to another cell is checked too
-select pg_temp.expect_error($$update catalog.tenants set database_id = 'a_main' where tenant_id = 5617$$, 'outside the ranges reserved');
+-- a cell with ranges is no longer limited to them: an organization that moves in keeps its ID
+update catalog.tenants set database_id = 'a_main' where tenant_id = 5617;
+update catalog.tenants set database_id = 'shared' where tenant_id = 5617;
 -- the shared cell keeps working for IDs that are not reserved
 insert into catalog.tenants (tenant_id, name, tier, database_id, plan) values (5618, 'Another shared tenant', 1, 'shared', 'basic');
 

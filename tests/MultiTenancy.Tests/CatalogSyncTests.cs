@@ -153,4 +153,22 @@ public class CatalogSyncTests
         Assert.NotNull(cache.GetTenant(8001));
         Assert.Null(cache.GetTenant(5617));
     }
+
+    [Fact]
+    public async Task The_id_range_is_not_applied_to_a_central_catalog_so_a_tenant_that_moved_in_keeps_its_id()
+    {
+        var source = new FakeSource { Next = WithTenants(1, Tenant(8001), Tenant(5617)) };
+        var options = new MultiTenancyOptions
+        {
+            RefreshIntervalSeconds = 86_400,
+            CatalogSource = CatalogSourceKind.CentralApi,
+            TenantIdRange = new TenantIdRange { From = 8000, To = 8999 },
+        };
+        var (sync, cache) = Create(source, options);
+
+        await sync.SyncAsync();
+
+        Assert.NotNull(cache.GetTenant(8001));
+        Assert.NotNull(cache.GetTenant(5617));
+    }
 }

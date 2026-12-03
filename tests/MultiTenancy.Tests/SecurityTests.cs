@@ -43,6 +43,18 @@ public class PolicyRulesTests
     }
 
     [Fact]
+    public void Only_a_deployment_credential_with_the_allocate_scope_can_lease_ids()
+    {
+        Assert.True(PolicyRules.IsAllocator(User(new Claim("cell_id", "comidas"), new Claim("scope", "catalog:allocate")), Options));
+        // the read scope is not enough, and neither is the allocate scope without a cell
+        Assert.False(PolicyRules.IsAllocator(User(new Claim("cell_id", "comidas"), new Claim("scope", "catalog:read")), Options));
+        Assert.False(PolicyRules.IsAllocator(User(new Claim("scope", "catalog:allocate")), Options));
+        // a user token never leases IDs
+        Assert.False(PolicyRules.IsAllocator(
+            User(new Claim("tenant_id", "5617"), new Claim("cell_id", "comidas"), new Claim("scope", "catalog:allocate")), Options));
+    }
+
+    [Fact]
     public void Only_an_operator_without_a_tenant_can_sync()
     {
         Assert.True(PolicyRules.IsOperator(User(new Claim("scope", "catalog:sync")), Options));
@@ -76,4 +88,28 @@ public class ConnectionStringGuardTests
     [Fact]
     public void Turning_them_off_explicitly_is_fine() =>
         ConnectionStringGuard.Check($"{Good};Multiplexing=false;No Reset On Close=false", "Business");
+}
+
+public class IdPoolRulesTests
+{
+    [Theory]
+    [InlineData(1000, 20, 200)]
+    [InlineData(50, 20, 10)]
+    [InlineData(10, 5, 1)]      // never below one
+    [InlineData(1000, 0, 1)]
+    [InlineData(1000, 150, 1000)] // percentage is capped at 100
+    public void The_low_stock_threshold_is_a_percentage_of_the_lease(int leaseSize, int percent, int expected)
+    {
+        var o = new IdAllocatorOptions { LeaseSize = leaseSize, LowStockPercent = percent };
+        Assert.Equal(expected, IdPoolRules.LowStockThreshold(o));
+    }
+
+    [Fact]
+    public void The_pool_needs_a_refill_only_below_the_threshold()
+    {
+        var o = new IdAllocatorOptions { LeaseSize = 1000, LowStockPercent = 20 };
+        Assert.True(IdPoolRules.NeedsRefill(199, o));
+        Assert.False(IdPoolRules.NeedsRefill(200, o));
+        Assert.True(IdPoolRules.NeedsRefill(0, o));
+    }
 }

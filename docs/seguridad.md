@@ -28,7 +28,7 @@ Qué protege la librería, qué supone de la infraestructura, y qué hallazgos t
 | 9 | Estado mutable compartido en `CentralApiCatalogSource` | Menor | La fuente no guarda estado; la copia local la usa `CatalogRefreshService` solo al arrancar |
 | 10 | CORS del ejemplo con cualquier cabecera y método | Menor | Origins, cabeceras y métodos explícitos en el ejemplo |
 | 11 | Funciones `SECURITY DEFINER` de la base de Yalo | Alta, a revisar | `sec.definer_gaps`; ver "Funciones y vistas" |
-| 12 | IDs de organización repetibles entre despliegues, sobre todo en nivel 4 | Alta | `catalog.tenant_id_ranges` y `MultiTenancy:TenantIdRange` |
+| 12 | IDs de organización repetibles entre despliegues, sobre todo en nivel 4 | Alta | Una sola secuencia central y reservas para el nivel 4 (`ITenantIdAllocator`); ver [ids-de-organizacion.md](ids-de-organizacion.md) |
 | 13 | Endpoints anónimos y conexiones directas de la API actual | Alta | **Pendiente en Yalo**: ver "Lo que sigue a cargo del equipo" |
 
 ### 3 · La sesión de base y el pool
@@ -93,12 +93,14 @@ Arreglo de una función marcada: cambiarle el dueño a un rol sin `BYPASSRLS` y 
 
 Para Yalo, el primer paso es correr `sec.definer_gaps` en la base actual: dice cuáles de los procedimientos de configuración inicial se saltan RLS.
 
-### 12 · Rangos de IDs
+### 12 · IDs de organización
 
-Un cliente de nivel 4 escribe los IDs de sus organizaciones en su propia configuración. Sin una reserva, podría usar uno que ya existe en la central.
+Un `tenant_id` identifica a una sola organización en cualquier nivel. Todos los ids salen de una secuencia en el catálogo central (`catalog.next_tenant_id()`); el nivel 3 los pide a la central y el nivel 4 usa una reserva prestada por adelantado. La columna del id es `GENERATED ALWAYS`, así que un insert que se salte el allocator falla. Detalle, límites y qué no se puede garantizar en el nivel 4: [ids-de-organizacion.md](ids-de-organizacion.md).
 
-- **Catálogo:** `select catalog.reserve_tenant_ids('grupo_comidas', 8000, 8999);`. Los rangos no se solapan ni entre celdas. Un ID reservado para una celda no se puede crear en otra, y una celda con rangos solo puede tener IDs dentro de ellos (probado en `db/tests/catalog_ranges.sql`).
-- **Despliegue:** `MultiTenancy:TenantIdRange` con el mismo rango. Una organización fuera del rango se descarta al cargar el catálogo y queda registrada en el log.
+- **Catálogo:** `catalog.tenant_id_leases` registra a qué celda se prestó cada id. Un id reservado (`tenant_id_ranges`) o prestado a una celda no se puede crear en otra (probado en `db/tests/catalog_ranges.sql` y `catalog_allocation.sql`).
+- **Rol `catalog_allocator`:** solo puede pedir ids; no lee ni cambia nada más del catálogo.
+- **Endpoint de reservas:** solo una credencial de despliegue con `cell_id` y scope `catalog:allocate`, sin `tenant_id`.
+- **Rangos por bloque (opcional):** `MultiTenancy:TenantIdRange` sigue disponible para bloques reservados a mano antes de este diseño. No se aplica cuando el catálogo viene de la central.
 
 Nota: un cliente de nivel 4 **no puede** fabricar tokens válidos en la central. Sus tokens, si usa un emisor propio, solo los acepta su despliegue; la central nunca confía en ese emisor. El riesgo de los IDs es la colisión de datos y de reportes, no la suplantación en la central.
 
@@ -125,7 +127,8 @@ La librería no puede resolver esto. Se cierra en la API actual de Yalo, y hasta
 - [ ] `/dev/*` y `Sample:DevTokens` no existen fuera del ejemplo.
 - [ ] CORS con los orígenes reales del frontend.
 - [ ] `select * from sec.security_gaps` devuelve 0 filas en cada base de negocio (`db/tests/run.sh` en el pipeline y un chequeo periódico en producción).
-- [ ] Rangos de IDs reservados para cada celda de nivel 3 y 4, y `TenantIdRange` en su configuración.
+- [ ] La secuencia `catalog.tenant_id_seq` arranca por encima del mayor id en uso, y la columna del id de organizaciones es `GENERATED ALWAYS`.
+- [ ] Cada cliente de nivel 4 tiene su celda y su reserva de ids registradas en la central **antes** de entregarle el despliegue.
 - [ ] `app_business` sin `BYPASSRLS` y sin ser dueño de nada.
 
 ## Cómo comprobarlo todo

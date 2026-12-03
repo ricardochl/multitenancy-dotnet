@@ -4,7 +4,8 @@ namespace MultiTenancy;
 
 /// <summary>
 /// Last check before a loaded catalog goes live. A tenant that points to a database that is not in the
-/// catalog, or whose ID is outside the range this deployment may serve, is dropped (and logged):
+/// catalog, or (when a range is configured and the catalog is not the central one) whose ID is outside that
+/// range, is dropped (and logged):
 /// it gets a clean 403 instead of a 500, and one bad row never blocks the rest of the catalog.
 /// </summary>
 internal static class CatalogValidator
@@ -19,7 +20,7 @@ internal static class CatalogValidator
                 log.LogError("Tenant {TenantId} dropped: database '{DatabaseId}' is not in the catalog", id, tenant.DatabaseId);
                 continue;
             }
-            if (options.TenantIdRange is { } range && !range.Contains(id))
+            if (options.CatalogSource != CatalogSourceKind.CentralApi && options.TenantIdRange is { } range && !range.Contains(id))
             {
                 log.LogError("Tenant {TenantId} dropped: outside the tenant ID range of this deployment", id);
                 continue;

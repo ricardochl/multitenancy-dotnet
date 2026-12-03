@@ -42,11 +42,16 @@ public sealed class MultiTenancyOptions
     public int MaxTokenLifetimeMinutes { get; set; }
 
     /// <summary>
-    /// The tenant IDs this deployment may serve. A tenant outside the range is dropped from the catalog
-    /// (and logged), so a customer-hosted deployment cannot claim IDs that belong to someone else.
-    /// Both null = no restriction. Mirror of catalog.tenant_id_ranges.
+    /// OPTIONAL, for blocks of IDs that were reserved by hand (catalog.tenant_id_ranges). A tenant outside
+    /// the range is dropped from the catalog (and logged). It is NOT applied when the catalog comes from
+    /// CentralApi: the central catalog already decides which tenants belong to the cell, and an organization
+    /// that moved in keeps its ID. New IDs come from <see cref="ITenantIdAllocator"/>, not from a range.
+    /// Both null = no restriction.
     /// </summary>
     public TenantIdRange? TenantIdRange { get; set; }
+
+    /// <summary>How new organizations get their ID. See <see cref="ITenantIdAllocator"/>.</summary>
+    public IdAllocatorOptions IdAllocator { get; set; } = new();
 
     /// <summary>Scopes and claim names that protect the catalog endpoints.</summary>
     public EndpointSecurityOptions Endpoints { get; set; } = new();
@@ -80,6 +85,9 @@ public sealed class EndpointSecurityOptions
 
     /// <summary>Scope required to force a sync.</summary>
     public string CatalogSyncScope { get; set; } = "catalog:sync";
+
+    /// <summary>Scope required to lease tenant IDs (POST /catalog/tenant-ids).</summary>
+    public string CatalogAllocateScope { get; set; } = "catalog:allocate";
 }
 
 /// <summary>Names of the token claims that carry the tenant and the user.</summary>
