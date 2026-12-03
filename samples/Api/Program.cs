@@ -147,3 +147,6 @@ if (builder.Configuration.GetValue<bool>("Sample:DevTokens"))
 app.Run();
 
 record NewSale(string Description, decimal Amount);
+
+// Lets the e2e tests (tests/MultiTenancy.E2E) start this API in memory with WebApplicationFactory<Program>.
+public partial class Program;

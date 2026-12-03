@@ -44,6 +44,7 @@ app.MapPost("/cash-register/close", (TenantContext t, IFeatureFlags flags) =>
 ```
 src/MultiTenancy/         la librería (net8.0 y net10.0)
 tests/MultiTenancy.Tests/ pruebas unitarias (xUnit)
+tests/MultiTenancy.E2E/   pruebas e2e por HTTP sobre el API de ejemplo
 db/catalog/               esquema del catálogo: tenants, bases, flags, auditoría
 db/business/              esquema de negocio con RLS, herramientas para aplicarlo y verificaciones de seguridad (el mismo en todas las bases)
 db/tests/                 pruebas SQL: rangos de IDs, aislamiento RLS y verificaciones (run.sh)
@@ -70,6 +71,7 @@ docs/                     documentación
 - [Row-level security (RLS)](docs/rls.md)
 - [Frontend](docs/frontend.md)
 - [Ejecutar el ejemplo](docs/run-the-sample.md)
+- [Pruebas](docs/testing.md)
 
 ## Ejecutar
 

@@ -3,6 +3,7 @@
     <Project Path="src/MultiTenancy/MultiTenancy.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/MultiTenancy.E2E/MultiTenancy.E2E.csproj" />
     <Project Path="tests/MultiTenancy.Tests/MultiTenancy.Tests.csproj" />
   </Folder>
   <Folder Name="/samples/">
