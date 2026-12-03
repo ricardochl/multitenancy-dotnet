@@ -59,8 +59,8 @@ docs/                     documentación
 - [Niveles de aislamiento](docs/niveles.md)
 - [Cómo usa cada nivel la librería y el catálogo central](docs/niveles-y-catalogo.md)
 - [Uso en una API](docs/uso-en-una-api.md)
-- [IDs de organización](docs/ids-de-organizacion.md): cómo se garantiza que no se repitan en ningún nivel
-- [Implementación por nivel](docs/implementacion/README.md): una guía para cada nivel
+- [IDs de organización](docs/organization-ids.md): cómo se garantiza que no se repitan en ningún nivel
+- [Implementación por nivel](docs/implementation/README.md): una guía para cada nivel
 - [Seguridad](docs/seguridad.md): qué protege, hallazgos de la revisión y lista de verificación
 - [Implementar en una API existente](docs/implementar-en-la-api.md)
 - [Implementar en un frontend existente](docs/implementar-en-el-frontend.md)

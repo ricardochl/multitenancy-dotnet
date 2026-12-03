@@ -107,4 +107,4 @@ El impacto de un id repetido dentro del despliegue del cliente queda en ese desp
 | `src/MultiTenancy/Ids/TenantIdAllocation.cs` | `ITenantIdAllocator` y sus tres implementaciones, renovación y health check |
 | `db/tests/catalog_allocation.sql`, `db/tests/business_id_pool.sql` | Pruebas SQL (corren con `db/tests/run.sh`) |
 
-Guías por nivel: [docs/implementacion](implementacion/README.md).
+Guías por nivel: [docs/implementation](implementation/README.md).

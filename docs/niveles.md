@@ -9,7 +9,7 @@ Hay cuatro niveles. En todos corre **el mismo código, el mismo paquete y el mis
 | 3 | `DedicatedInfrastructure` | API, workers y bases propias en una infraestructura aparte. | Nosotros | Catálogo central por endpoint, con copia local |
 | 4 | `CustomerHosted` | Igual que el nivel 3, pero en la infraestructura del cliente. | **El cliente** | Configuración |
 
-Guías de despliegue de cada nivel: [implementacion](implementacion/README.md). Cómo se asignan los ids de organización: [ids-de-organizacion.md](ids-de-organizacion.md).
+Guías de despliegue de cada nivel: [implementation](implementation/README.md). Cómo se asignan los ids de organización: [organization-ids.md](organization-ids.md).
 
 ## Nivel 1 · Compartido
 

@@ -2,7 +2,7 @@
 
 Una organización grande o con respaldos propios. Usa **la misma API** y la misma infraestructura del nivel 1, pero su base de negocio es otra. Para la aplicación es transparente: el catálogo dice qué base usar.
 
-El despliegue es el mismo del [nivel 1](nivel-1-compartido.md): misma fuente de catálogo (`Database`) y mismos ids (`CatalogSequence`). Esta guía cubre solo lo que cambia.
+El despliegue es el mismo del [nivel 1](tier-1-shared.md): misma fuente de catálogo (`Database`) y mismos ids (`CatalogSequence`). Esta guía cubre solo lo que cambia.
 
 ## 1. Crear la base
 

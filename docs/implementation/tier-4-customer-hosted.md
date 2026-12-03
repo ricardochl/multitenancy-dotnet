@@ -5,7 +5,7 @@ Igual que el nivel 3, pero en la infraestructura del cliente y **operado por el 
 ## Cómo funciona
 
 - **Catálogo:** `CatalogSource = Configuration`. Las bases, organizaciones y flags del cliente viven en su configuración. No llama a la central para conocer a sus organizaciones.
-- **Ids de organización:** `LocalPool`. El cliente se registra y crea sus organizaciones solo; cada alta toma el siguiente id de una **reserva** que Yalo le prestó (ver [IDs de organización](../ids-de-organizacion.md)).
+- **Ids de organización:** `LocalPool`. El cliente se registra y crea sus organizaciones solo; cada alta toma el siguiente id de una **reserva** que Yalo le prestó (ver [IDs de organización](../organization-ids.md)).
 - **Renovación:** cuando la reserva baja del 20%, el despliegue pide otra a la central si tiene conexión. Si no, Yalo la repone a mano.
 - **Seguridad:** la central nunca confía en el emisor de tokens del cliente. Sus tokens solo valen en su despliegue.
 
@@ -101,7 +101,7 @@ app.MapHealthChecks("/health/ids", new() { Predicate = c => c.Tags.Contains("ids
 
 ## Lo que Yalo no puede controlar
 
-La base es del cliente. Si alguien inserta a mano una organización con un id ya usado, no hay forma técnica de impedirlo desde fuera. La garantía es que **todo id válido sale del catálogo y está registrado a su celda**, y que cuando una organización de este nivel entre a Yalo (migración, facturación, reportes) la central valide su id antes de aceptarla. Ver [IDs de organización](../ids-de-organizacion.md).
+La base es del cliente. Si alguien inserta a mano una organización con un id ya usado, no hay forma técnica de impedirlo desde fuera. La garantía es que **todo id válido sale del catálogo y está registrado a su celda**, y que cuando una organización de este nivel entre a Yalo (migración, facturación, reportes) la central valide su id antes de aceptarla. Ver [IDs de organización](../organization-ids.md).
 
 ## Errores comunes
 

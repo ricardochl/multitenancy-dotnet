@@ -4,12 +4,12 @@ Una guía por nivel, en el orden en que se despliega cada uno. En todos corre el
 
 | Nivel | Guía | Fuente del catálogo | Ids de organización (`IdAllocator:Mode`) |
 | --- | --- | --- | --- |
-| 1 | [Compartido](nivel-1-compartido.md) | `Database` | `CatalogSequence` |
-| 2 | [Base dedicada](nivel-2-base-dedicada.md) | `Database` | `CatalogSequence` |
-| 3 | [Infraestructura dedicada](nivel-3-infraestructura-dedicada.md) | `CentralApi` | `CentralApi` |
-| 4 | [Infraestructura del cliente](nivel-4-infraestructura-del-cliente.md) | `Configuration` | `LocalPool` |
+| 1 | [Compartido](tier-1-shared.md) | `Database` | `CatalogSequence` |
+| 2 | [Base dedicada](tier-2-dedicated-database.md) | `Database` | `CatalogSequence` |
+| 3 | [Infraestructura dedicada](tier-3-dedicated-infrastructure.md) | `CentralApi` | `CentralApi` |
+| 4 | [Infraestructura del cliente](tier-4-customer-hosted.md) | `Configuration` | `LocalPool` |
 
-Antes de empezar: [IDs de organización](../ids-de-organizacion.md) y [Seguridad](../seguridad.md).
+Antes de empezar: [IDs de organización](../organization-ids.md) y [Seguridad](../seguridad.md).
 
 ## Lo que es igual en todos los niveles
 
